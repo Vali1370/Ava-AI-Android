@@ -25,7 +25,7 @@ Open this repository in Android Studio, install Android SDK 35 and sync Gradle. 
 
 For a physical phone, configure the Gradle property `AVA_API_BASE_URL` to your computer/server LAN URL, for example `http://192.168.1.10:8000/`. The server and phone must be reachable on the same network. The current cleartext HTTP setting is for local development only; production deployment must use HTTPS.
 
-## Backend setup
+## Google sign-in setup\n\nThe Android project now includes Firebase Authentication with Google sign-in through Android Credential Manager. To activate it:\n\n1. Create a Firebase project in the Firebase Console and add an Android app with package name `ai.ava.assistant`.\n2. Add the SHA-1 fingerprint for the signing certificate used by your build.\n3. In Firebase Authentication, enable the Google provider.\n4. Download the updated `google-services.json` and place it at `app/google-services.json` (never commit private service-account keys; this client config file is intended for the Android app).\n5. Re-sync Gradle and build again. The Google sign-in button will report that setup is missing until this configuration is present.\n\nGoogle sign-in uses Credential Manager and exchanges the Google ID token with Firebase Authentication. The backend must separately verify Firebase ID tokens before private user data is enabled; the existing shared-token memory API is still a development placeholder and is not yet isolated per user.\n\n## Backend setup
 
 Python 3.11+:
 
