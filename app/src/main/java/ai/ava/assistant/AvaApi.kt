@@ -1,14 +1,39 @@
 package ai.ava.assistant
 
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+data class AvaMemory(
+    val id: String,
+    val content: String,
+    val createdAt: String
+)
+
 object AvaApi {
+    private suspend fun authorizedConnection(path: String, method: String): HttpURLConnection {
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: throw IllegalStateException("ابتدا با حساب Google وارد شو.")
+        val token = user.getIdToken(false).await().token
+            ?: throw IllegalStateException("توکن ورود در دسترس نیست.")
+        return (URL(BuildConfig.AVA_API_BASE_URL.trimEnd('/') + path)
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 10_000
+            readTimeout = 15_000
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+        }
+    }
+
     suspend fun checkHealth(): String = withContext(Dispatchers.IO) {
-        val endpoint = BuildConfig.AVA_API_BASE_URL.trimEnd('/') + "/health"
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(BuildConfig.AVA_API_BASE_URL.trimEnd('/') + "/health")
+            .openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 5_000
             readTimeout = 5_000
@@ -25,8 +50,8 @@ object AvaApi {
     }
 
     suspend fun verifySession(firebaseIdToken: String): String = withContext(Dispatchers.IO) {
-        val endpoint = BuildConfig.AVA_API_BASE_URL.trimEnd('/') + "/v1/me"
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(BuildConfig.AVA_API_BASE_URL.trimEnd('/') + "/v1/me")
+            .openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8_000
             readTimeout = 8_000
@@ -42,6 +67,62 @@ object AvaApi {
             }
         } catch (error: Exception) {
             "ورود Google انجام شد؛ سرور فعلاً در دسترس نیست."
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun listMemories(): List<AvaMemory> = withContext(Dispatchers.IO) {
+        val connection = authorizedConnection("/v1/memories", "GET")
+        try {
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw IllegalStateException("دریافت حافظه‌ها ناموفق بود؛ کد ${connection.responseCode}")
+            }
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val array = JSONArray(body)
+            (0 until array.length()).map { index ->
+                val item = array.getJSONObject(index)
+                AvaMemory(
+                    id = item.getString("id"),
+                    content = item.getString("content"),
+                    createdAt = item.optString("created_at")
+                )
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun saveMemory(content: String): AvaMemory = withContext(Dispatchers.IO) {
+        val connection = authorizedConnection("/v1/memories", "POST").apply {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use {
+                it.write(JSONObject().put("content", content).toString())
+            }
+            if (connection.responseCode != HttpURLConnection.HTTP_CREATED) {
+                throw IllegalStateException("ذخیره حافظه ناموفق بود؛ کد ${connection.responseCode}")
+            }
+            val item = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+            AvaMemory(
+                id = item.getString("id"),
+                content = item.getString("content"),
+                createdAt = item.optString("created_at")
+            )
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    suspend fun deleteMemory(id: String) = withContext(Dispatchers.IO) {
+        val safeId = java.net.URLEncoder.encode(id, "UTF-8")
+        val connection = authorizedConnection("/v1/memories/$safeId", "DELETE")
+        try {
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) {
+                throw IllegalStateException("حذف حافظه ناموفق بود؛ کد ${connection.responseCode}")
+            }
         } finally {
             connection.disconnect()
         }
