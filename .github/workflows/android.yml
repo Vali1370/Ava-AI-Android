@@ -36,10 +36,20 @@ jobs:
           import base64, json, os
           from pathlib import Path
 
-          firebase = base64.b64decode(os.environ["GOOGLE_SERVICES_JSON_BASE64"], validate=True)
-          keystore = base64.b64decode(os.environ["AVA_KEYSTORE_BASE64"], validate=True)
+          def decode_secret(name):
+              try:
+                  return base64.b64decode(os.environ[name], validate=True)
+              except Exception as exc:
+                  raise SystemExit(f"{name} is not valid complete Base64: {type(exc).__name__}") from None
 
-          data = json.loads(firebase.decode("utf-8"))
+          firebase = decode_secret("GOOGLE_SERVICES_JSON_BASE64")
+          keystore = decode_secret("AVA_KEYSTORE_BASE64")
+
+          try:
+              data = json.loads(firebase.decode("utf-8"))
+          except Exception as exc:
+              raise SystemExit(f"Decoded Firebase file is not valid JSON: {type(exc).__name__}") from None
+
           package_names = [
               client.get("client_info", {}).get("android_client_info", {}).get("package_name")
               for client in data.get("client", [])
