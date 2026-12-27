@@ -23,3 +23,5 @@ __pycache__/
 venv/
 .pytest_cache/
 .coverage
+app/google-services.json
+backend/*service-account*.json
