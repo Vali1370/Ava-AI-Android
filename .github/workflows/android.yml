@@ -1,5 +1,6 @@
 name: Android build
 on:
+  workflow_dispatch:
   push:
     paths: ["app/**", "*.gradle.kts", "gradle.properties", ".github/workflows/android.yml"]
 jobs:
@@ -34,7 +35,7 @@ jobs:
           done
           python3 - <<'PY'
           import base64, json, os
-          from pathlib import Path
+          from pathlib import import Path
 
           def decode_secret(name):
               try:
