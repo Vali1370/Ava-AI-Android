@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-app = FastAPI(title="Ava AI API", version="0.2.0")
+app = FastAPI(title="Ava AI API", version="0.3.0")
 firebase_app: firebase_admin.App | None = None
 
 
@@ -104,6 +104,12 @@ class MemoryInput(BaseModel):
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "ava-ai-api"}
+
+
+@app.get("/v1/me")
+def current_user(user_id: str = Depends(require_user)) -> dict[str, str | bool]:
+    """Verify the caller's Firebase ID token and return a minimal identity response."""
+    return {"authenticated": True, "user_id": user_id}
 
 
 @app.get("/v1/memories")
