@@ -38,13 +38,13 @@ pip install -r requirements.txt
 copy .env.example .env
 ```
 
-Set a long random `AVA_API_TOKEN` in the environment or `.env`, then run:
+Set `FIREBASE_PROJECT_ID` in the environment or `.env`. Configure Google Application Default Credentials on the server (for example, point `GOOGLE_APPLICATION_CREDENTIALS` to a service-account JSON stored outside the repository), then run:
 
 ```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-`/health` is public. All `/v1/*` routes require the server-side bearer token. Do not put that token or any provider key into the APK or commit `.env`.
+`/health` is public. All `/v1/*` routes verify a Firebase Authentication ID token and scope memory records to that token’s Firebase UID. The server uses Firebase Admin with Application Default Credentials. Keep service-account JSON outside the repository and never put server credentials or provider keys into the APK. Existing memory rows from the earlier shared-token prototype are left unassigned and are not exposed to any signed-in user.
 
 ## Anam integration plan
 
