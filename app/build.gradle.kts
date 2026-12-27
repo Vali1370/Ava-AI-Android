@@ -9,7 +9,6 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
 
-//}
 val avaApiBaseUrl = providers.gradleProperty("AVA_API_BASE_URL")
     .orElse("http://10.0.2.2:8000/").get()
 android {
