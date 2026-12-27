@@ -19,7 +19,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Restore private Firebase and signing files
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          AVA_KEYSTORE_BASE64: ${{ secrets.AVA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          fi
+          if [ -n "$AVA_KEYSTORE_BASE64" ]; then
+            echo "$AVA_KEYSTORE_BASE64" | base64 --decode > app/ava-upload.jks
+          fi
       - name: Build debug APK
+        env:
+          AVA_KEYSTORE_PATH: app/ava-upload.jks
+          AVA_KEYSTORE_PASSWORD: ${{ secrets.AVA_KEYSTORE_PASSWORD }}
+          AVA_KEY_ALIAS: ${{ secrets.AVA_KEY_ALIAS }}
+          AVA_KEY_PASSWORD: ${{ secrets.AVA_KEY_PASSWORD }}
         run: gradle assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
