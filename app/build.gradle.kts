@@ -19,7 +19,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.1"
         buildConfigField("String", "AVA_API_BASE_URL", "\"$avaApiBaseUrl\"")
     }
     buildFeatures { compose = true; buildConfig = true }
