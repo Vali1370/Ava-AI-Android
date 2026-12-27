@@ -2,19 +2,31 @@
 
 Ava AI is an Android-first Persian conversational assistant foundation.
 
-## Current status
-Initial scaffold: Persian RTL Android interface (Kotlin + Jetpack Compose), configurable API base URL, and a FastAPI backend with protected, SQLite-backed personal memory endpoints. Live Anam sessions, speech streaming, web search, document ingestion and consequential tool execution are planned integrations and are not active yet.
+## Current implementation
 
-## Layout
+- Native Android app using Kotlin and Jetpack Compose with a Persian-first RTL interface.
+- Backend base URL is configurable through the Gradle property `AVA_API_BASE_URL`.
+- The app includes a live `/health` connectivity check.
+- FastAPI backend includes a public health route and protected SQLite memory routes.
+- GitHub Actions checks backend syntax and builds the Android debug APK.
+
+**Not live yet:** AI chat, Anam avatar streaming, microphone/video calls, document ingestion, web search and action tools. The visible voice/video tiles are currently UI placeholders.
+
+## Repository layout
+
 - `app/`: Native Android application.
 - `backend/`: FastAPI service and persistent memory.
 - `.github/workflows/`: CI checks.
 - `.env.example`: Safe server configuration template.
 
-## Android
-Open the repository in Android Studio (Giraffe or newer), install Android SDK 35 and sync Gradle. The emulator API URL defaults to `http://10.0.2.2:8000/`. For a physical phone, configure the Gradle property `AVA_API_BASE_URL` to your computer's LAN URL.
+## Android setup
 
-## Backend
+Open this repository in Android Studio, install Android SDK 35 and sync Gradle. The emulator API URL defaults to `http://10.0.2.2:8000/`.
+
+For a physical phone, configure the Gradle property `AVA_API_BASE_URL` to your computer/server LAN URL, for example `http://192.168.1.10:8000/`. The server and phone must be reachable on the same network. The current cleartext HTTP setting is for local development only; production deployment must use HTTPS.
+
+## Backend setup
+
 Python 3.11+:
 
 ```bash
@@ -32,14 +44,18 @@ Set a long random `AVA_API_TOKEN` in the environment or `.env`, then run:
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-`/health` is public. All `/v1/*` routes require the server-side bearer token. Do not commit `.env`, provider API keys, or production secrets.
+`/health` is public. All `/v1/*` routes require the server-side bearer token. Do not put that token or any provider key into the APK or commit `.env`.
+
+## Anam integration plan
+
+The official Anam flow requires the backend to exchange its server-only `ANAM_API_KEY` for a short-lived session token. The Android client must receive only that temporary token, never the API key. The current documented client is the Anam JavaScript SDK using WebRTC; an Android implementation can host the web client in a permission-aware WebView. This integration is not active yet and will be added after account persona configuration and secure app-to-backend user authentication are in place.
 
 ## Roadmap
-1. Anam avatar sessions, created server-side with short-lived client credentials.
-2. Persian live speech and audio/video conversations.
-3. User-controlled memory management.
-4. PDF/file extraction and retrieval.
-5. Web search with source links.
-6. Permission-gated tools with confirmation before consequential actions.
 
-Provider integrations will be implemented against current official API documentation when account access and credentials are available.
+1. Secure per-user app authentication and API sessions.
+2. Anam avatar session endpoint and WebView/WebRTC client.
+3. Persian live speech and video conversations.
+4. User-controlled memory management and per-user isolation.
+5. PDF/file extraction and retrieval.
+6. Web search with source links.
+7. Permission-gated tools with confirmation before consequential actions.
