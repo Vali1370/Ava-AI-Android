@@ -29,10 +29,9 @@ object GoogleAuth {
             if (webClientIdResource == 0) {
                 return "شناسه OAuth وب پیدا نشد؛ Google Sign-In را در Firebase فعال و فایل تنظیمات را دوباره دانلود کن."
             }
-            val serverClientId = activity.getString(webClientIdResource)
 
             val googleOption = GetGoogleIdOption.Builder()
-                .setServerClientId(serverClientId)
+                .setServerClientId(activity.getString(webClientIdResource))
                 .setFilterByAuthorizedAccounts(false)
                 .build()
             val request = GetCredentialRequest.Builder()
@@ -58,7 +57,10 @@ object GoogleAuth {
                 .user
                 ?: return "ورود انجام نشد؛ دوباره تلاش کن."
 
-            "ورود موفق: ${user.displayName ?: user.email ?: "کاربر Google"}"
+            val firebaseIdToken = user.getIdToken(false).await().token
+                ?: return "ورود انجام شد، اما دریافت توکن امن سرور ناموفق بود."
+            val backendStatus = AvaApi.verifySession(firebaseIdToken)
+            "ورود موفق: ${user.displayName ?: user.email ?: "کاربر Google"}\n$backendStatus"
         } catch (error: Exception) {
             "ورود ناموفق بود: ${error.localizedMessage ?: "خطای نامشخص"}"
         }
