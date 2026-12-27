@@ -28,16 +28,18 @@ import androidx.compose.ui.unit.sp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { AvaHome() }
+        setContent { AvaHome(this) }
     }
 }
 
 @Composable
-private fun AvaHome() {
+private fun AvaHome(activity: ComponentActivity) {
     var message by remember { mutableStateOf("") }
     var sentText by remember { mutableStateOf("") }
     var serverStatus by remember { mutableStateOf("برای بررسی ارتباط با سرور، دکمه زیر را بزن.") }
     var checkingServer by remember { mutableStateOf(false) }
+    var authStatus by remember { mutableStateOf("برای ورود امن، حساب Google را متصل کن.") }
+    var signingIn by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val bg = Brush.verticalGradient(listOf(Color(0xFF17152B), Color(0xFF0B0D16), Color(0xFF101A22)))
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB7A1FF), secondary = Color(0xFF79D9D0))) {
@@ -71,6 +73,23 @@ private fun AvaHome() {
                     "می‌توانیم فارسی صحبت کنیم، فایل‌هایت را بررسی کنیم و با هم جست‌وجو کنیم.",
                     Modifier.padding(top = 10.dp, bottom = 22.dp),
                     color = Color(0xFFB6B9CA), textAlign = TextAlign.Center, lineHeight = 24.sp
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            signingIn = true
+                            authStatus = GoogleAuth.signIn(activity)
+                            signingIn = false
+                        }
+                    },
+                    enabled = !signingIn
+                ) {
+                    Text(if (signingIn) "در حال ورود با Google…" else "ورود با حساب Google")
+                }
+                Text(
+                    authStatus,
+                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
+                    color = Color(0xFFB7A1FF), fontSize = 12.sp, textAlign = TextAlign.Center
                 )
                 Button(
                     onClick = {
