@@ -65,7 +65,7 @@ jobs:
           PY
       - name: Build debug APK
         env:
-          AVA_KEYSTORE_PATH: app/ava-upload.jks
+          AVA_KEYSTORE_PATH: ava-upload.jks
           AVA_KEYSTORE_PASSWORD: ${{ secrets.AVA_KEYSTORE_PASSWORD }}
           AVA_KEY_ALIAS: ${{ secrets.AVA_KEY_ALIAS }}
           AVA_KEY_PASSWORD: ${{ secrets.AVA_KEY_PASSWORD }}
