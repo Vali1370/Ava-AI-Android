@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -35,6 +36,9 @@ class MainActivity : ComponentActivity() {
 private fun AvaHome() {
     var message by remember { mutableStateOf("") }
     var sentText by remember { mutableStateOf("") }
+    var serverStatus by remember { mutableStateOf("برای بررسی ارتباط با سرور، دکمه زیر را بزن.") }
+    var checkingServer by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val bg = Brush.verticalGradient(listOf(Color(0xFF17152B), Color(0xFF0B0D16), Color(0xFF101A22)))
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB7A1FF), secondary = Color(0xFF79D9D0))) {
         Surface(Modifier.fillMaxSize(), color = Color(0xFF0B0D16)) {
@@ -67,6 +71,25 @@ private fun AvaHome() {
                     "می‌توانیم فارسی صحبت کنیم، فایل‌هایت را بررسی کنیم و با هم جست‌وجو کنیم.",
                     Modifier.padding(top = 10.dp, bottom = 22.dp),
                     color = Color(0xFFB6B9CA), textAlign = TextAlign.Center, lineHeight = 24.sp
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            checkingServer = true
+                            serverStatus = AvaApi.checkHealth()
+                            checkingServer = false
+                        }
+                    },
+                    enabled = !checkingServer
+                ) {
+                    Text(if (checkingServer) "در حال بررسی…" else "بررسی اتصال سرور")
+                }
+                Text(
+                    serverStatus,
+                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp),
+                    color = Color(0xFF79D9D0),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
                 )
                 if (sentText.isNotBlank()) {
                     Card(Modifier.fillMaxWidth().padding(bottom = 12.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF24243A))) {
