@@ -14,8 +14,24 @@ if (file("google-services.json").exists()) {
 val avaApiBaseUrl = providers.gradleProperty("AVA_API_BASE_URL")
     .orElse("http://10.0.2.2:8000/").get()
 
+val avaKeystorePath = System.getenv("AVA_KEYSTORE_PATH")
+val avaKeystorePassword = System.getenv("AVA_KEYSTORE_PASSWORD")
+val avaKeyAlias = System.getenv("AVA_KEY_ALIAS")
+val avaKeyPassword = System.getenv("AVA_KEY_PASSWORD")
+val hasAvaSigning = listOf(avaKeystorePath, avaKeystorePassword, avaKeyAlias, avaKeyPassword).all { !it.isNullOrBlank() }
+
 android {
     namespace = "ai.ava.assistant"
+    signingConfigs {
+        if (hasAvaSigning) {
+            create("avaUpload") {
+                storeFile = file(avaKeystorePath!!)
+                storePassword = avaKeystorePassword
+                keyAlias = avaKeyAlias
+                keyPassword = avaKeyPassword
+            }
+        }
+    }
     compileSdk = 35
     defaultConfig {
         applicationId = "ai.ava.assistant"
@@ -24,6 +40,11 @@ android {
         versionCode = 1
         versionName = "0.1.1"
         buildConfigField("String", "AVA_API_BASE_URL", "\"$avaApiBaseUrl\"")
+    }
+    buildTypes {
+        getByName("debug") {
+            if (hasAvaSigning) signingConfig = signingConfigs.getByName("avaUpload")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
