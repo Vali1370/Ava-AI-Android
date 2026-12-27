@@ -2,8 +2,6 @@ name: Android build
 on:
   push:
     paths: ["app/**", "*.gradle.kts", "gradle.properties", ".github/workflows/android.yml"]
-  pull_request:
-    paths: ["app/**", "*.gradle.kts", "gradle.properties", ".github/workflows/android.yml"]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,17 +17,42 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Restore private Firebase and signing files
+      - name: Restore and validate Firebase and signing files
         env:
           GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
           AVA_KEYSTORE_BASE64: ${{ secrets.AVA_KEYSTORE_BASE64 }}
+          AVA_KEYSTORE_PASSWORD: ${{ secrets.AVA_KEYSTORE_PASSWORD }}
+          AVA_KEY_ALIAS: ${{ secrets.AVA_KEY_ALIAS }}
+          AVA_KEY_PASSWORD: ${{ secrets.AVA_KEY_PASSWORD }}
         run: |
-          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
-            echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
-          fi
-          if [ -n "$AVA_KEYSTORE_BASE64" ]; then
-            echo "$AVA_KEYSTORE_BASE64" | base64 --decode > app/ava-upload.jks
-          fi
+          set -euo pipefail
+          for name in GOOGLE_SERVICES_JSON_BASE64 AVA_KEYSTORE_BASE64 AVA_KEYSTORE_PASSWORD AVA_KEY_ALIAS AVA_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Required repository secret is missing or unavailable: $name"
+              exit 1
+            fi
+          done
+          python3 - <<'PY'
+          import base64, json, os
+          from pathlib import Path
+
+          firebase = base64.b64decode(os.environ["GOOGLE_SERVICES_JSON_BASE64"], validate=True)
+          keystore = base64.b64decode(os.environ["AVA_KEYSTORE_BASE64"], validate=True)
+
+          data = json.loads(firebase.decode("utf-8"))
+          package_names = [
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for client in data.get("client", [])
+          ]
+          if "ai.ava.assistant" not in package_names:
+              raise SystemExit("Firebase JSON does not contain Android package ai.ava.assistant")
+
+          Path("app/google-services.json").write_bytes(firebase)
+          Path("app/ava-upload.jks").write_bytes(keystore)
+          if not Path("app/ava-upload.jks").stat().st_size:
+              raise SystemExit("Decoded upload keystore is empty")
+          print("Firebase JSON and upload keystore restored; package ID verified.")
+          PY
       - name: Build debug APK
         env:
           AVA_KEYSTORE_PATH: app/ava-upload.jks
