@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import sqlite3
 import urllib.error
@@ -68,7 +69,7 @@ def initialize_database() -> None:
         """)
         connection.execute("CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conversation_id, created_at)")
 
-
+logger = logging.getLogger(__name__)
 @app.on_event("startup")
 def startup() -> None:
     global firebase_app
@@ -90,8 +91,14 @@ def startup() -> None:
                 firebase_app = firebase_admin.initialize_app(
                     options={"projectId": settings.firebase_project_id}
                 )
-        except Exception:
+                except Exception as exc:
             firebase_app = None
+            logger.exception(
+                "Firebase Admin initialization failed: %s",
+                type(exc).__name__
+            )
+    if firebase_app:
+        logger.info("Firebase Admin initialized successfully")
 
 
 def require_user(authorization: str | None = Header(default=None)) -> str:
