@@ -142,7 +142,7 @@ class ChatInput(BaseModel):
 
 def request_ai_reply(history: list[dict[str, str]]) -> str:
     if not settings.ai_api_key:
-        raise HTTPException(status_code=503, detail="AI provider is not configured. Set AVA_AI_API_KEY on the server.")
+        raise HTTPException(status_code=503, detail="سرویس هوش مصنوعی هنوز روی سرور تنظیم نشده است. متغیر AVA_AI_API_KEY را در Railway اضافه کنید.")
     payload = json.dumps({
         "model": settings.ai_model,
         "messages": [
