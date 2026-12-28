@@ -74,15 +74,22 @@ logger = logging.getLogger(__name__)
 def startup() -> None:
     global firebase_app
     initialize_database()
+
     if not settings.firebase_project_id:
+        logger.warning("Firebase project ID is not configured")
         return
+
     try:
         firebase_app = firebase_admin.get_app()
     except ValueError:
         try:
             if settings.firebase_service_account_json.strip():
-                service_account_info = json.loads(settings.firebase_service_account_json)
-                firebase_credential = credentials.Certificate(service_account_info)
+                service_account_info = json.loads(
+                    settings.firebase_service_account_json
+                )
+                firebase_credential = credentials.Certificate(
+                    service_account_info
+                )
                 firebase_app = firebase_admin.initialize_app(
                     credential=firebase_credential,
                     options={"projectId": settings.firebase_project_id},
@@ -91,14 +98,17 @@ def startup() -> None:
                 firebase_app = firebase_admin.initialize_app(
                     options={"projectId": settings.firebase_project_id}
                 )
-                except Exception as exc:
+
+        except Exception as exc:
             firebase_app = None
             logger.exception(
                 "Firebase Admin initialization failed: %s",
                 type(exc).__name__
             )
+
     if firebase_app:
         logger.info("Firebase Admin initialized successfully")
+
 
 
 def require_user(authorization: str | None = Header(default=None)) -> str:
