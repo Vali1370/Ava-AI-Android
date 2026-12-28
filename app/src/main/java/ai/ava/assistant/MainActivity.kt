@@ -192,6 +192,7 @@ private fun AvaHome(activity: ComponentActivity) {
                     }
                 }
 
+                AnamAvatarPanel(activity)
                 ChatPanel()
                 Text("گفت‌وگوی متنی آزمایشی — امکانات صوتی و تصویری در مراحل بعدی", Modifier.padding(top = 10.dp, bottom = 12.dp), color = Color(0xFF777D93), fontSize = 10.sp, textAlign = TextAlign.Center)
             }
