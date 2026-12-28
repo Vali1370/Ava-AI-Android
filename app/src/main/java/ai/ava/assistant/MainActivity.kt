@@ -38,8 +38,6 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AvaHome(activity: ComponentActivity) {
-    var message by remember { mutableStateOf("") }
-    var sentText by remember { mutableStateOf("") }
     var serverStatus by remember { mutableStateOf("برای بررسی ارتباط با سرور، دکمه زیر را بزن.") }
     var checkingServer by remember { mutableStateOf(false) }
     var authStatus by remember { mutableStateOf("برای ورود امن، حساب Google را متصل کن.") }
@@ -194,34 +192,8 @@ private fun AvaHome(activity: ComponentActivity) {
                     }
                 }
 
-                if (sentText.isNotBlank()) {
-                    Card(Modifier.fillMaxWidth().padding(top = 16.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF24243A))) {
-                        Text(sentText, Modifier.fillMaxWidth().padding(16.dp), color = Color.White, textAlign = TextAlign.End)
-                    }
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ActionTile("گفت‌وگوی صوتی", Icons.Default.Mic, Modifier.weight(1f))
-                    ActionTile("گفت‌وگوی تصویری", Icons.Default.VideoCall, Modifier.weight(1f))
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { sentText = "قابلیت افزودن فایل در مرحله بعد فعال می‌شود." }) {
-                        Icon(Icons.Default.AttachFile, contentDescription = "افزودن فایل", tint = Color(0xFFB7A1FF))
-                    }
-                    OutlinedTextField(
-                        value = message, onValueChange = { message = it }, modifier = Modifier.weight(1f),
-                        placeholder = { Text("پیامت را بنویس…", color = Color(0xFF85899F)) },
-                        shape = RoundedCornerShape(24.dp), singleLine = true
-                    )
-                    IconButton(onClick = {
-                        if (message.isNotBlank()) {
-                            sentText = "پیام شما: $message\nاتصال هوش مصنوعی در مرحله بعد فعال می‌شود."
-                            message = ""
-                        }
-                    }) {
-                        Icon(Icons.Default.Send, contentDescription = "ارسال", tint = Color(0xFF79D9D0))
-                    }
-                }
-                Text("نسخه آزمایشی — گفت‌وگوی هوشمند و صوت/تصویر هنوز متصل نشده‌اند", Modifier.padding(top = 10.dp, bottom = 12.dp), color = Color(0xFF777D93), fontSize = 10.sp, textAlign = TextAlign.Center)
+                ChatPanel()
+                Text("گفت‌وگوی متنی آزمایشی — امکانات صوتی و تصویری در مراحل بعدی", Modifier.padding(top = 10.dp, bottom = 12.dp), color = Color(0xFF777D93), fontSize = 10.sp, textAlign = TextAlign.Center)
             }
         }
     }
