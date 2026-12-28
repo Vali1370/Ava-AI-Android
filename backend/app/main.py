@@ -165,8 +165,34 @@ def request_ai_reply(history: list[dict[str, str]]) -> str:
             raise ValueError("Empty AI response")
         return answer.strip()
     except urllib.error.HTTPError as error:
+        # Read only the provider's machine-readable error code; never log API keys or request content.
+        try:
+            provider_error = json.loads(error.read().decode("utf-8"))
+            error_info = provider_error.get("error", {})
+            provider_code = str(error_info.get("code") or error_info.get("type") or "")
+        except (json.JSONDecodeError, UnicodeDecodeError, AttributeError):
+            provider_code = ""
+        logger.warning("AI provider returned HTTP %s (code=%s)", error.code, provider_code or "unknown")
+
+        if provider_code in {
+            "insufficient_quota", "billing_not_active", "credit_balance_exhausted",
+            "api_key_spend_limit_exceeded", "project_spend_limit_exceeded",
+            "organization_spend_limit_exceeded", "organization_usage_limit_exceeded",
+        }:
+            raise HTTPException(
+                status_code=503,
+                detail="اعتبار یا سقف هزینهٔ کلید API هوش مصنوعی کافی نیست؛ بخش Billing و Limits پروژهٔ ارائه‌دهنده را بررسی کنید."
+            )
         if error.code == 429:
-            raise HTTPException(status_code=429, detail="سرویس هوش مصنوعی فعلاً شلوغ است؛ کمی بعد دوباره تلاش کن.")
+            raise HTTPException(
+                status_code=429,
+                detail="محدودیت تعداد درخواست‌های هوش مصنوعی فعال شده است؛ کمی صبر کنید و دوباره تلاش کنید."
+            )
+        if error.code == 503:
+            raise HTTPException(
+                status_code=503,
+                detail="مدل هوش مصنوعی موقتاً در دسترس نیست؛ چند دقیقه بعد دوباره تلاش کنید."
+            )
         raise HTTPException(status_code=502, detail=f"AI provider returned HTTP {error.code}")
     except (urllib.error.URLError, TimeoutError):
         raise HTTPException(status_code=502, detail="ارتباط با سرویس هوش مصنوعی برقرار نشد.")
