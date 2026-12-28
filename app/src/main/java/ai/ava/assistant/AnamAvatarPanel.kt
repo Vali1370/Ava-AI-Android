@@ -209,18 +209,41 @@ private val AVATAR_HTML = """
 <style>
 html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif;overflow:hidden}
 main{height:100%;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:2px}
-video{display:block;position:relative;z-index:1;width:100%;height:calc(100% - 28px);min-height:120px;max-height:190px;aspect-ratio:3/2;object-fit:contain;background:#080a12;border-radius:14px;opacity:1;visibility:visible;transform:translateZ(0);backface-visibility:hidden}
+canvas{display:block;width:100%;height:calc(100% - 28px);min-height:120px;max-height:190px;aspect-ratio:3/2;object-fit:contain;background:#080a12;border-radius:14px} video{position:absolute;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #state{font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;max-width:100%;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
 <main>
-<video id="avatar-video" autoplay playsinline></video>
+<canvas id="avatar-canvas" aria-label="تصویر زنده آوا"></canvas>
+<video id="avatar-video" autoplay playsinline muted></video>
 <div id="state">آواتار آماده اتصال است.</div>
 </main>
 <script>
 const state = document.getElementById('state');
 const video = document.getElementById('avatar-video');
+const canvas = document.getElementById('avatar-canvas');
+const canvasContext = canvas.getContext('2d', { alpha: false, desynchronized: true });
+let renderFrame = 0;
+let lastCanvasReport = 0;
+function renderAvatarFrame(now) {
+  if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+    try {
+      canvasContext.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (now - lastCanvasReport > 2500) {
+        lastCanvasReport = now;
+        setStatus('فریم به Canvas منتقل شد: ' + canvas.width + '×' + canvas.height);
+      }
+    } catch (error) {
+      setStatus('خطای انتقال فریم به Canvas: ' + (error?.message || 'نامشخص'));
+    }
+  }
+  renderFrame = requestAnimationFrame(renderAvatarFrame);
+}
 
 function setStatus(message) {
   state.textContent = message;
@@ -244,6 +267,7 @@ video.addEventListener('loadedmetadata', () => {
 });
 video.addEventListener('playing', () => {
   setStatus('عنصر ویدئو در حال پخش است: ' + video.videoWidth + '×' + video.videoHeight);
+  if (!renderFrame) renderFrame = requestAnimationFrame(renderAvatarFrame);
   if (typeof video.requestVideoFrameCallback === 'function') {
     video.requestVideoFrameCallback((now, metadata) => {
       setStatus('اولین فریم واقعی دریافت شد: ' + metadata.width + '×' + metadata.height);
@@ -275,6 +299,9 @@ window.stopAvaAnam = async function() {
     window.avaAnamClient = null;
   }
   video.srcObject = null;
+  if (renderFrame) cancelAnimationFrame(renderFrame);
+  renderFrame = 0;
+  canvasContext.clearRect(0, 0, canvas.width, canvas.height);
   setStatus('گفت‌وگو پایان یافت.');
 };
 </script>
