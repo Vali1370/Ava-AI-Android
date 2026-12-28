@@ -1,4 +1,8 @@
+import json
+import os
 import sqlite3
+import urllib.error
+import urllib.request
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Iterator
@@ -14,11 +18,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     firebase_project_id: str = Field(default="", alias="FIREBASE_PROJECT_ID")
     database_path: str = Field(default="./ava_memory.sqlite3", alias="AVA_DATABASE_PATH")
+    ai_api_key: str = Field(default="", alias="AVA_AI_API_KEY")
+    ai_base_url: str = Field(default="https://api.openai.com/v1", alias="AVA_AI_BASE_URL")
+    ai_model: str = Field(default="gpt-4o-mini", alias="AVA_AI_MODEL")
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 settings = Settings()
-app = FastAPI(title="Ava AI API", version="0.3.0")
+app = FastAPI(title="Ava AI API", version="0.4.0")
 firebase_app: firebase_admin.App | None = None
 
 
@@ -37,24 +44,28 @@ def initialize_database() -> None:
     with db() as connection:
         connection.execute("""
             CREATE TABLE IF NOT EXISTS memories (
-                id TEXT PRIMARY KEY,
-                user_id TEXT NOT NULL DEFAULT '',
-                content TEXT NOT NULL,
-                created_at TEXT NOT NULL,
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )
+        """)
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(memories)").fetchall()}
+        if "user_id" not in columns:
+            connection.execute("ALTER TABLE memories ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_memories_user_created ON memories(user_id, created_at DESC)")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS conversations (
+                id TEXT PRIMARY KEY, user_id TEXT NOT NULL, created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
         """)
-        columns = {
-            row["name"] for row in connection.execute("PRAGMA table_info(memories)").fetchall()
-        }
-        if "user_id" not in columns:
-            connection.execute(
-                "ALTER TABLE memories ADD COLUMN user_id TEXT NOT NULL DEFAULT ''"
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at DESC)")
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS chat_messages (
+                id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, user_id TEXT NOT NULL,
+                role TEXT NOT NULL, content TEXT NOT NULL, created_at TEXT NOT NULL
             )
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_memories_user_created "
-            "ON memories(user_id, created_at DESC)"
-        )
+        """)
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conversation_id, created_at)")
 
 
 @app.on_event("startup")
@@ -67,21 +78,14 @@ def startup() -> None:
         firebase_app = firebase_admin.get_app()
     except ValueError:
         try:
-            # Uses Application Default Credentials. Never place service-account JSON in this repo.
-            firebase_app = firebase_admin.initialize_app(
-                options={"projectId": settings.firebase_project_id}
-            )
+            firebase_app = firebase_admin.initialize_app(options={"projectId": settings.firebase_project_id})
         except Exception:
-            # Keep health checks available; private API routes return a clear 503 until configured.
             firebase_app = None
 
 
 def require_user(authorization: str | None = Header(default=None)) -> str:
     if firebase_app is None:
-        raise HTTPException(
-            status_code=503,
-            detail="Firebase Admin is not configured on the server",
-        )
+        raise HTTPException(status_code=503, detail="Firebase Admin is not configured on the server")
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing Firebase ID token")
     token = authorization.removeprefix("Bearer ").strip()
@@ -101,6 +105,45 @@ class MemoryInput(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
 
 
+class ChatInput(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)
+    conversation_id: str | None = None
+
+
+def request_ai_reply(history: list[dict[str, str]]) -> str:
+    if not settings.ai_api_key:
+        raise HTTPException(status_code=503, detail="AI provider is not configured. Set AVA_AI_API_KEY on the server.")
+    payload = json.dumps({
+        "model": settings.ai_model,
+        "messages": [
+            {"role": "system", "content": "تو آوا هستی؛ یک دستیار هوشمند، دقیق و صمیمی. به زبان کاربر پاسخ بده و اگر کاربر فارسی می‌نویسد، فارسی روان بنویس."},
+            *history,
+        ],
+        "temperature": 0.7,
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        settings.ai_base_url.rstrip("/") + "/chat/completions",
+        data=payload,
+        headers={"Authorization": f"Bearer {settings.ai_api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        answer = result["choices"][0]["message"]["content"]
+        if not isinstance(answer, str) or not answer.strip():
+            raise ValueError("Empty AI response")
+        return answer.strip()
+    except urllib.error.HTTPError as error:
+        if error.code == 429:
+            raise HTTPException(status_code=429, detail="سرویس هوش مصنوعی فعلاً شلوغ است؛ کمی بعد دوباره تلاش کن.")
+        raise HTTPException(status_code=502, detail=f"AI provider returned HTTP {error.code}")
+    except (urllib.error.URLError, TimeoutError):
+        raise HTTPException(status_code=502, detail="ارتباط با سرویس هوش مصنوعی برقرار نشد.")
+    except (KeyError, IndexError, ValueError, json.JSONDecodeError):
+        raise HTTPException(status_code=502, detail="پاسخ سرویس هوش مصنوعی قابل پردازش نیست.")
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "ava-ai-api"}
@@ -108,7 +151,6 @@ def health() -> dict[str, str]:
 
 @app.get("/v1/me")
 def current_user(user_id: str = Depends(require_user)) -> dict[str, str | bool]:
-    """Verify the caller's Firebase ID token and return a minimal identity response."""
     return {"authenticated": True, "user_id": user_id}
 
 
@@ -116,50 +158,62 @@ def current_user(user_id: str = Depends(require_user)) -> dict[str, str | bool]:
 def list_memories(user_id: str = Depends(require_user)) -> list[dict[str, str]]:
     with db() as connection:
         rows = connection.execute(
-            "SELECT id, content, created_at, updated_at FROM memories "
-            "WHERE user_id = ? ORDER BY created_at DESC",
+            "SELECT id, content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY created_at DESC",
             (user_id,),
         ).fetchall()
     return [dict(row) for row in rows]
 
 
 @app.post("/v1/memories", status_code=201)
-def create_memory(
-    payload: MemoryInput, user_id: str = Depends(require_user)
-) -> dict[str, str]:
-    now = datetime.now(timezone.utc).isoformat()
-    memory_id = str(uuid4())
+def create_memory(payload: MemoryInput, user_id: str = Depends(require_user)) -> dict[str, str]:
+    now, memory_id = datetime.now(timezone.utc).isoformat(), str(uuid4())
     with db() as connection:
         connection.execute(
-            "INSERT INTO memories(id, user_id, content, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO memories(id, user_id, content, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
             (memory_id, user_id, payload.content, now, now),
         )
-    return {
-        "id": memory_id,
-        "content": payload.content,
-        "created_at": now,
-        "updated_at": now,
-    }
+    return {"id": memory_id, "content": payload.content, "created_at": now, "updated_at": now}
 
 
 @app.delete("/v1/memories/{memory_id}")
-def delete_memory(
-    memory_id: str, user_id: str = Depends(require_user)
-) -> dict[str, bool]:
+def delete_memory(memory_id: str, user_id: str = Depends(require_user)) -> dict[str, bool]:
     with db() as connection:
-        cursor = connection.execute(
-            "DELETE FROM memories WHERE id = ? AND user_id = ?",
-            (memory_id, user_id),
-        )
+        cursor = connection.execute("DELETE FROM memories WHERE id = ? AND user_id = ?", (memory_id, user_id))
     if cursor.rowcount == 0:
         raise HTTPException(status_code=404, detail="Memory not found")
     return {"deleted": True}
 
 
 @app.post("/v1/chat")
-def chat_placeholder(user_id: str = Depends(require_user)) -> dict[str, str]:
-    return {
-        "status": "not_configured",
-        "message": "LLM provider integration is not configured yet.",
-    }
+def chat(payload: ChatInput, user_id: str = Depends(require_user)) -> dict[str, str]:
+    now = datetime.now(timezone.utc).isoformat()
+    conversation_id = payload.conversation_id or str(uuid4())
+    with db() as connection:
+        if payload.conversation_id:
+            owner = connection.execute(
+                "SELECT id FROM conversations WHERE id = ? AND user_id = ?", (conversation_id, user_id)
+            ).fetchone()
+            if owner is None:
+                raise HTTPException(status_code=404, detail="Conversation not found")
+        else:
+            connection.execute(
+                "INSERT INTO conversations(id, user_id, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                (conversation_id, user_id, now, now),
+            )
+        rows = connection.execute(
+            "SELECT role, content FROM chat_messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at DESC LIMIT 12",
+            (conversation_id, user_id),
+        ).fetchall()
+    history = [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
+    history.append({"role": "user", "content": payload.message.strip()})
+    answer = request_ai_reply(history)
+    with db() as connection:
+        connection.executemany(
+            "INSERT INTO chat_messages(id, conversation_id, user_id, role, content, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (str(uuid4()), conversation_id, user_id, "user", payload.message.strip(), now),
+                (str(uuid4()), conversation_id, user_id, "assistant", answer, datetime.now(timezone.utc).isoformat()),
+            ],
+        )
+        connection.execute("UPDATE conversations SET updated_at = ? WHERE id = ? AND user_id = ?", (datetime.now(timezone.utc).isoformat(), conversation_id, user_id))
+    return {"conversation_id": conversation_id, "reply": answer}
