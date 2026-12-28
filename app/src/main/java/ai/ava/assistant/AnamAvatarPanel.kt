@@ -220,7 +220,7 @@ const state = document.getElementById('state');
 const video = document.getElementById('avatar-video');
 
 function setStatus(message) {
-  setStatus(message);
+  state.textContent = message;
   try {
     if (window.AvaAndroid && typeof window.AvaAndroid.reportStatus === 'function') {
       window.AvaAndroid.reportStatus(message);
