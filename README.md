@@ -44,7 +44,7 @@ Official Firebase guide: https://firebase.google.com/docs/auth/android/google-si
 The repository includes a root-level render.yaml blueprint for the FastAPI backend. It configures a paid Render web service with a 1 GB persistent disk, because the current backend stores user conversations and memories in SQLite. Render's free services use an ephemeral filesystem; do not use a free ephemeral instance for persistent user data.
 
 1. In Render, create a new Blueprint and connect this GitHub repository. Review the service before deploying it. The blueprint uses backend/ as its root directory.
-2. During initial setup, provide FIREBASE_PROJECT_ID (the exact Firebase project ID) and AVA_AI_API_KEY as secret environment variables. Keep the real AI provider key in Render only; never paste it into chat or commit it to Git.
+2. During initial setup, provide FIREBASE_PROJECT_ID (the exact Firebase project ID) and AVA_AI_API_KEY. Treat the AI provider key as a secret: keep it in Render only; never paste it into chat or commit it to Git.
 3. In the Render service's Environment page, add a Secret File named firebase-service-account.json. Its contents must be the Firebase Admin service-account JSON for the same Firebase project. The blueprint points GOOGLE_APPLICATION_CREDENTIALS to /etc/secrets/firebase-service-account.json. Do not upload google-services.json here; it is a different file.
 4. Deploy the service. When it is live, open https://YOUR-SERVICE.onrender.com/health. It should return JSON with status "ok".
 5. Copy the service's HTTPS base URL, including the trailing slash, for the Android build configuration.
