@@ -3,6 +3,7 @@ package ai.ava.assistant
 import android.Manifest
 import android.content.pm.PackageManager
 import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -92,6 +93,14 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
+                        addJavascriptInterface(object {
+                            @JavascriptInterface
+                            fun reportStatus(message: String) {
+                                activity.runOnUiThread {
+                                    status = message.take(180)
+                                }
+                            }
+                        }, "AvaAndroid")
                         setBackgroundColor(android.graphics.Color.rgb(16, 19, 33))
                         webViewClient = WebViewClient()
                         webChromeClient = object : WebChromeClient() {
@@ -100,7 +109,8 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                                 activity.runOnUiThread {
                                     val allowedOrigin = android.net.Uri.parse(BuildConfig.AVA_API_BASE_URL).host
                                     val originMatches = request.origin.scheme == "https" &&
-                                        request.origin.host == allowedOrigin
+                                        !allowedOrigin.isNullOrBlank() &&
+                                        request.origin.host.equals(allowedOrigin, ignoreCase = true)
                                     val hasMicPermission = ContextCompat.checkSelfPermission(
                                         context, Manifest.permission.RECORD_AUDIO
                                     ) == PackageManager.PERMISSION_GRANTED
@@ -108,11 +118,11 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                                         PermissionRequest.RESOURCE_AUDIO_CAPTURE
                                     )
 
-                                    status = "درخواست میکروفون از مبدأ: ${request.origin}"
+                                    status = "درخواست میکروفون WebView دریافت شد؛ مبدأ: ${request.origin}"
                                     if (originMatches && hasMicPermission && audioRequested) {
                                         // Grant only microphone capture, never camera or other resources.
                                         request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                                        status = "دسترسی میکروفون WebView تأیید شد؛ در انتظار دریافت صدای شما…"
+                                        status = "مجوز میکروفون WebView تأیید شد؛ در حال فعال‌سازی صدای ورودی…"
                                     } else {
                                         request.deny()
                                         status = when {
@@ -132,7 +142,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
 
                             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                                    status = "خطای داخلی آواتار: ${message.message().take(140)}"
+                                    status = "خطای JavaScript آواتار: ${message.message().take(140)}"
                                 }
                                 return true
                             }
@@ -209,31 +219,40 @@ video{display:block;width:100%;height:calc(100% - 28px);min-height:120px;max-hei
 const state = document.getElementById('state');
 const video = document.getElementById('avatar-video');
 
+function setStatus(message) {
+  setStatus(message);
+  try {
+    if (window.AvaAndroid && typeof window.AvaAndroid.reportStatus === 'function') {
+      window.AvaAndroid.reportStatus(message);
+    }
+  } catch (_) {}
+}
+
 window.addEventListener('error', (event) => {
-  state.textContent = 'خطای بارگذاری آواتار: ' + (event.message || 'خطای JavaScript');
+  setStatus('خطای بارگذاری آواتار: ' + (event.message || 'خطای JavaScript'));
 });
 window.addEventListener('unhandledrejection', (event) => {
   const reason = event.reason;
-  state.textContent = 'خطای ارتباط زنده: ' + (reason?.message || String(reason || 'نامشخص'));
+  setStatus('خطای ارتباط زنده: ' + (reason?.message || String(reason || 'نامشخص')));
 });
 video.addEventListener('loadedmetadata', () => {
-  state.textContent = 'دریافت مشخصات ویدئو؛ منتظر تصویر آوا…';
+  setStatus('دریافت مشخصات ویدئو؛ منتظر تصویر آوا…');
 });
 video.addEventListener('playing', () => {
-  state.textContent = 'تصویر زنده آوا در حال پخش است.';
+  setStatus('تصویر زنده آوا در حال پخش است.');
 });
 video.addEventListener('waiting', () => {
-  state.textContent = 'اتصال برقرار است؛ دریافت فریم ویدئو کمی طول کشیده است…';
+  setStatus('اتصال برقرار است؛ دریافت فریم ویدئو کمی طول کشیده است…');
 });
 video.addEventListener('error', () => {
-  state.textContent = 'خطای پخش ویدئو (کد ' + (video.error?.code || 'نامشخص') + ').';
+  setStatus('خطای پخش ویدئو (کد ' + (video.error?.code || 'نامشخص') + ').');
 });
 
 window.pendingAvaToken = null;
 window.startAvaAnam = function(token) {
   if (!window.createAvaAnamClient) {
     window.pendingAvaToken = token;
-    state.textContent = 'در حال بارگذاری SDK آواتار…';
+    setStatus('در حال بارگذاری SDK آواتار…');
     return;
   }
   return window.createAvaAnamClient(token);
@@ -244,14 +263,14 @@ window.stopAvaAnam = async function() {
     window.avaAnamClient = null;
   }
   video.srcObject = null;
-  state.textContent = 'گفت‌وگو پایان یافت.';
+  setStatus('گفت‌وگو پایان یافت.');
 };
 </script>
 <script type="module">
 import { createClient, AnamEvent } from 'https://esm.sh/@anam-ai/js-sdk@4.31.0';
 
 window.createAvaAnamClient = async function(token) {
-  state.textContent = 'در حال برقراری ارتباط تصویری…';
+  setStatus('در حال برقراری ارتباط تصویری…');
   try {
     if (window.avaAnamClient) await window.avaAnamClient.stopStreaming();
 
@@ -261,18 +280,23 @@ window.createAvaAnamClient = async function(token) {
     });
     window.avaAnamClient = client;
 
-    client.addListener(AnamEvent.SESSION_READY, () => {
-      state.textContent = 'ارتباط برقرار شد؛ منتظر اولین فریم تصویر هستیم…';
+    client.addListener(AnamEvent.CONNECTION_ESTABLISHED, () => {
+      setStatus('ارتباط برقرار شد؛ منتظر اولین فریم تصویر هستیم…');
     });
     client.addListener(AnamEvent.VIDEO_PLAY_STARTED, () => {
-      state.textContent = 'تصویر زنده آوا فعال شد.';
+      setStatus('تصویر زنده آوا فعال شد.');
     });
     client.addListener(AnamEvent.CONNECTION_CLOSED, (reason, details) => {
-      state.textContent = 'ارتباط پایان یافت: ' + (details || reason || 'بدون توضیح');
+      setStatus('ارتباط پایان یافت: ' + (details || reason || 'بدون توضیح'));
       window.avaAnamClient = null;
     });
 
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('مرورگر داخلی امکان دسترسی به میکروفون را ارائه نمی‌کند.');
+    }
+    setStatus('درخواست فعال‌سازی میکروفون و اتصال WebRTC به Anam…');
     await client.streamToVideoElement('avatar-video');
+    setStatus('درخواست اتصال ارسال شد؛ منتظر تأیید اتصال و فعال‌شدن میکروفون هستیم…');
 
     // Request Persian input/transcription and instruct the persona to answer in Persian.
     client.sendDataMessage(JSON.stringify({
@@ -286,10 +310,10 @@ window.createAvaAnamClient = async function(token) {
     try {
       await video.play();
     } catch (playError) {
-      state.textContent = 'ارتباط شروع شد اما پخش ویدئو مجاز نشد: ' + (playError?.message || 'خطای پخش');
+      setStatus('ارتباط شروع شد اما پخش ویدئو مجاز نشد: ' + (playError?.message || 'خطای پخش'));
     }
   } catch (error) {
-    state.textContent = 'خطا در اتصال آواتار: ' + (error?.message || 'خطای ناشناخته');
+    setStatus('خطا در اتصال آواتار: ' + (error?.message || 'خطای ناشناخته'));
   }
 };
 
