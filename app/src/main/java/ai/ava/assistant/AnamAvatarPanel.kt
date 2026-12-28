@@ -96,20 +96,37 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                         webViewClient = WebViewClient()
                         webChromeClient = object : WebChromeClient() {
                             override fun onPermissionRequest(request: PermissionRequest) {
-                                val allowedOrigin = android.net.Uri.parse(BuildConfig.AVA_API_BASE_URL).host
-                                val originMatches = request.origin.scheme == "https" &&
-                                    request.origin.host == allowedOrigin
-                                val hasMicPermission = ContextCompat.checkSelfPermission(
-                                    context, Manifest.permission.RECORD_AUDIO
-                                ) == PackageManager.PERMISSION_GRANTED
-                                val audioOnly = request.resources.all {
-                                    it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                                // WebView requires grant()/deny() to be called on the UI thread.
+                                activity.runOnUiThread {
+                                    val allowedOrigin = android.net.Uri.parse(BuildConfig.AVA_API_BASE_URL).host
+                                    val originMatches = request.origin.scheme == "https" &&
+                                        request.origin.host == allowedOrigin
+                                    val hasMicPermission = ContextCompat.checkSelfPermission(
+                                        context, Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    val audioRequested = request.resources.contains(
+                                        PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                                    )
+
+                                    status = "درخواست میکروفون از مبدأ: ${request.origin}"
+                                    if (originMatches && hasMicPermission && audioRequested) {
+                                        // Grant only microphone capture, never camera or other resources.
+                                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                                        status = "دسترسی میکروفون WebView تأیید شد؛ در انتظار دریافت صدای شما…"
+                                    } else {
+                                        request.deny()
+                                        status = when {
+                                            !originMatches -> "مبدأ درخواست میکروفون تأیید نشد: ${request.origin}"
+                                            !hasMicPermission -> "مجوز میکروفون اندروید در دسترس نیست."
+                                            else -> "درخواست WebView شامل دسترسی میکروفون نبود."
+                                        }
+                                    }
                                 }
-                                if (originMatches && hasMicPermission && audioOnly) {
-                                    request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                                } else {
-                                    request.deny()
-                                    status = "درخواست دسترسی رسانه از مبدأ ناشناس یا بدون مجوز رد شد."
+                            }
+
+                            override fun onPermissionRequestCanceled(request: PermissionRequest) {
+                                activity.runOnUiThread {
+                                    status = "درخواست دسترسی میکروفون لغو شد."
                                 }
                             }
 
