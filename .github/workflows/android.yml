@@ -6,6 +6,7 @@ on:
       - "app/**"
       - "*.gradle.kts"
       - "gradle.properties"
+      - ".github/workflows/android.yml"
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -69,7 +70,7 @@ jobs:
           PY
       - name: Validate backend URL
         env:
-          AVA_API_BASE_URL: ${{ vars.AVA_API_BASE_URL }}
+          AVA_API_BASE_URL: ${{ vars.AVA_API_BASE_URL || 'https://ava-ai-api-production-137415ac.up.railway.app/' }}
         run: |
           set -euo pipefail
           if [ -z "${AVA_API_BASE_URL:-}" ]; then
