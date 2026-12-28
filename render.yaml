@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: ava-ai-api
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    disk:
+      name: ava-ai-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-service-account.json
+      - key: AVA_DATABASE_PATH
+        value: /var/data/ava_memory.sqlite3
+      - key: AVA_AI_API_KEY
+        sync: false
+      - key: AVA_AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: AVA_AI_MODEL
+        value: gpt-4o-mini
