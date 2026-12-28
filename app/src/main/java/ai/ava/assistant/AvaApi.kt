@@ -37,6 +37,26 @@ object AvaApi {
     }
 
 
+    suspend fun createAnamSessionToken(): String = withContext(Dispatchers.IO) {
+        val connection = authorizedConnection("/v1/anam/session", "POST").apply {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write("{}") }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = JSONObject(body.ifBlank { "{}" })
+            if (code !in 200..299) {
+                throw IllegalStateException(json.optString("detail").ifBlank { "دریافت توکن آواتار ناموفق بود؛ کد $code" })
+            }
+            json.getString("sessionToken")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun sendChat(message: String, conversationId: String?): AvaChatReply = withContext(Dispatchers.IO) {
         val connection = authorizedConnection("/v1/chat", "POST").apply {
             doOutput = true
