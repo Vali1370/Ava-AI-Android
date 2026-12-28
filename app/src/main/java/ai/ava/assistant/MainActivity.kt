@@ -199,6 +199,93 @@ private fun AvaHome(activity: ComponentActivity) {
     }
 }
 
+
+@Composable
+private fun ChatPanel() {
+    data class ChatLine(val fromUser: Boolean, val text: String)
+    val messages = remember { mutableStateListOf<ChatLine>() }
+    var draft by remember { mutableStateOf("") }
+    var conversationId by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("پیام خود را بنویس و برای آوا بفرست.") }
+    val scope = rememberCoroutineScope()
+
+    Card(
+        Modifier.fillMaxWidth().padding(top = 18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B1E2D)),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Text("گفت‌وگو با آوا", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Column(
+                Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 360.dp)
+                    .verticalScroll(rememberScrollState()).padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (messages.isEmpty()) {
+                    Text("سلام! هر سؤالی داری اینجا بپرس.", color = Color(0xFFAAAFC5), fontSize = 13.sp)
+                }
+                messages.forEach { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromUser) Arrangement.Start else Arrangement.End) {
+                        Surface(
+                            color = if (line.fromUser) Color(0xFF34304C) else Color(0xFF203B3B),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                line.text,
+                                Modifier.widthIn(max = 280.dp).padding(12.dp),
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp
+                            )
+                        }
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                placeholder = { Text("پیامت را برای آوا بنویس…") },
+                enabled = !sending,
+                minLines = 2,
+                maxLines = 4
+            )
+            Button(
+                onClick = {
+                    val message = draft.trim()
+                    if (message.isNotEmpty() && !sending) {
+                        draft = ""
+                        messages.add(ChatLine(true, message))
+                        scope.launch {
+                            sending = true
+                            status = "آوا در حال پاسخ دادن است…"
+                            try {
+                                val response = AvaApi.sendChat(message, conversationId)
+                                conversationId = response.conversationId
+                                messages.add(ChatLine(false, response.reply))
+                                status = "پاسخ دریافت شد."
+                            } catch (error: Exception) {
+                                status = error.localizedMessage ?: "ارسال پیام ناموفق بود."
+                                messages.add(ChatLine(false, "خطا: $status"))
+                            } finally {
+                                sending = false
+                            }
+                        }
+                    }
+                },
+                enabled = draft.isNotBlank() && !sending,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) {
+                Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (sending) "در حال ارسال…" else "ارسال پیام")
+            }
+            Text(status, Modifier.fillMaxWidth().padding(top = 8.dp), color = Color(0xFF79D9D0), fontSize = 12.sp)
+        }
+    }
+}
+
 @Composable
 private fun ActionTile(title: String, icon: ImageVector, modifier: Modifier = Modifier) {
     Card(modifier, colors = CardDefaults.cardColors(containerColor = Color(0xFF1B1E2D)), shape = RoundedCornerShape(18.dp)) {
