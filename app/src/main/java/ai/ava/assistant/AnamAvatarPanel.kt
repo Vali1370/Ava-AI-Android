@@ -8,6 +8,7 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,6 +91,8 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                 modifier = Modifier.fillMaxWidth().height(230.dp),
                 factory = { context ->
                     WebView(context).apply {
+                        // Keep WebRTC video on the hardware-accelerated WebView compositor.
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
@@ -206,7 +209,7 @@ private val AVATAR_HTML = """
 <style>
 html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif;overflow:hidden}
 main{height:100%;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:2px}
-video{display:block;width:100%;height:calc(100% - 28px);min-height:120px;max-height:190px;aspect-ratio:3/2;object-fit:contain;background:#080a12;border-radius:14px}
+video{display:block;position:relative;z-index:1;width:100%;height:calc(100% - 28px);min-height:120px;max-height:190px;aspect-ratio:3/2;object-fit:contain;background:#080a12;border-radius:14px;opacity:1;visibility:visible;transform:translateZ(0);backface-visibility:hidden}
 #state{font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;max-width:100%;overflow-wrap:anywhere}
 </style>
 </head>
