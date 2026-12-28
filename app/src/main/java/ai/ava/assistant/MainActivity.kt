@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
+import com.google.firebase.auth.FirebaseAuth
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -40,8 +41,9 @@ class MainActivity : ComponentActivity() {
 private fun AvaHome(activity: ComponentActivity) {
     var serverStatus by remember { mutableStateOf("برای بررسی ارتباط با سرور، دکمه زیر را بزن.") }
     var checkingServer by remember { mutableStateOf(false) }
-    var authStatus by remember { mutableStateOf("برای ورود امن، حساب Google را متصل کن.") }
+    var authStatus by remember { mutableStateOf("در حال بررسی نشست قبلی…") }
     var signingIn by remember { mutableStateOf(false) }
+    var signedIn by remember { mutableStateOf(false) }
     var memoryDraft by remember { mutableStateOf("") }
     var memories by remember { mutableStateOf<List<AvaMemory>>(emptyList()) }
     var memoryStatus by remember { mutableStateOf("برای دیدن حافظه شخصی، ابتدا وارد حساب Google شو.") }
@@ -60,6 +62,27 @@ private fun AvaHome(activity: ComponentActivity) {
                 memoryStatus = error.localizedMessage ?: "دریافت حافظه‌ها ناموفق بود."
             } finally {
                 loadingMemories = false
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val existingUser = FirebaseAuth.getInstance().currentUser
+        if (existingUser == null) {
+            authStatus = "برای ورود امن، حساب Google را متصل کن."
+        } else {
+            try {
+                val token = existingUser.getIdToken(false).await().token
+                if (token != null) {
+                    val backendStatus = AvaApi.verifySession(token)
+                    signedIn = true
+                    authStatus = "نشست قبلی بازیابی شد: ${existingUser.displayName ?: existingUser.email ?: "حساب Google"}\n$backendStatus"
+                    loadMemories()
+                } else {
+                    authStatus = "حساب Google موجود است، اما دریافت توکن ورود ناموفق بود."
+                }
+            } catch (error: Exception) {
+                authStatus = "بازیابی نشست قبلی ناموفق بود: ${error.localizedMessage ?: "خطای نامشخص"}"
             }
         }
     }
@@ -101,13 +124,13 @@ private fun AvaHome(activity: ComponentActivity) {
                             signingIn = true
                             authStatus = GoogleAuth.signIn(activity)
                             signingIn = false
-                            if (authStatus.startsWith("ورود موفق")) loadMemories()
+                            if (authStatus.startsWith("ورود موفق")) { signedIn = true; loadMemories() }
                         }
                     },
                     enabled = !signingIn,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(if (signingIn) "در حال ورود با Google…" else "ورود با حساب Google")
+                    Text(if (signingIn) "در حال ورود با Google…" else if (signedIn) "حساب Google متصل است" else "ورود با حساب Google")
                 }
                 Text(authStatus, Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), color = Color(0xFFB7A1FF), fontSize = 12.sp, textAlign = TextAlign.Center)
 
