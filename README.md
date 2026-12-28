@@ -8,12 +8,13 @@ Ava AI is an Android-first Persian conversational assistant foundation.
 - Google sign-in flow using Android Credential Manager and Firebase Authentication.
 - Firebase ID token retrieval in the app and server-side token verification through Firebase Admin.
 - Backend /v1/me endpoint for checking the authenticated session.
-- SQLite memory records are scoped to the verified Firebase UID.
+- SQLite memory records and conversations are scoped to the verified Firebase UID.
+- Authenticated POST /v1/chat endpoint using an OpenAI-compatible provider from the backend.
 - Backend base URL is configurable through the Gradle property AVA_API_BASE_URL.
 - The app includes a live /health connectivity check.
 - GitHub Actions checks backend syntax and builds the Android debug APK.
 
-**Not live yet:** AI chat, Anam avatar streaming, microphone/video calls, document ingestion, web search and action tools. The visible voice/video tiles are currently UI placeholders.
+**Not live yet:** Anam avatar streaming, microphone/video calls, document ingestion, web search and action tools. The text-chat backend is implemented, but it only works after backend deployment and provider configuration.
 
 ## Repository layout
 
@@ -38,46 +39,40 @@ The google-services.json file contains client configuration, not a server servic
 
 Official Firebase guide: https://firebase.google.com/docs/auth/android/google-signin
 
-## Backend setup
+## Deploy the backend on Render
 
-Python 3.11+:
+The repository includes a root-level render.yaml blueprint for the FastAPI backend. It configures a paid Render web service with a 1 GB persistent disk, because the current backend stores user conversations and memories in SQLite. Render's free services use an ephemeral filesystem; do not use a free ephemeral instance for persistent user data.
 
-```bash
-cd backend
-python -m venv .venv
-# Windows: .venv\\Scripts\\activate
-# macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-copy .env.example .env
-```
+1. In Render, create a new Blueprint and connect this GitHub repository. Review the service before deploying it. The blueprint uses backend/ as its root directory.
+2. During initial setup, provide FIREBASE_PROJECT_ID (the exact Firebase project ID) and AVA_AI_API_KEY as secret environment variables. Keep the real AI provider key in Render only; never paste it into chat or commit it to Git.
+3. In the Render service's Environment page, add a Secret File named firebase-service-account.json. Its contents must be the Firebase Admin service-account JSON for the same Firebase project. The blueprint points GOOGLE_APPLICATION_CREDENTIALS to /etc/secrets/firebase-service-account.json. Do not upload google-services.json here; it is a different file.
+4. Deploy the service. When it is live, open https://YOUR-SERVICE.onrender.com/health. It should return JSON with status "ok".
+5. Copy the service's HTTPS base URL, including the trailing slash, for the Android build configuration.
 
-Set FIREBASE_PROJECT_ID in the environment or .env. Configure Google Application Default Credentials on the server (for example, point GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON stored outside the repository), then run:
-
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-/health is public. All /v1/* routes verify a Firebase Authentication ID token and scope memory records to that token's Firebase UID. The app obtains the ID token from Firebase after Google sign-in and sends it as a Bearer token to /v1/me. The server uses Firebase Admin with Application Default Credentials. Keep service-account JSON outside the repository.
-
-Existing memory rows from the earlier shared-token prototype are left unassigned and are not exposed to any signed-in user.
+Render documentation:
+- https://render.com/docs/blueprint-spec
+- https://render.com/docs/disks
+- https://render.com/docs/configure-environment-variables
 
 ## Android networking
 
-Open this repository in Android Studio, install Android SDK 35 and sync Gradle. The emulator API URL defaults to http://10.0.2.2:8000/.
+The emulator-only address http://10.0.2.2:8000/ is not usable from a physical phone. For a physical phone, the app must be built with the deployed backend's HTTPS URL.
 
-For a physical phone, configure the Gradle property AVA_API_BASE_URL to your computer/server LAN URL, for example http://192.168.1.10:8000/. The server and phone must be reachable on the same network. The current cleartext HTTP setting is for local development only; production deployment must use HTTPS.
+Set the GitHub Actions repository variable AVA_API_BASE_URL to the Render service base URL, for example https://YOUR-SERVICE.onrender.com/. Then run the Android build workflow. The workflow passes that value to Gradle as -PAVA_API_BASE_URL=... . For local Android Studio builds, pass the same Gradle property. Do not include /v1/chat or /health in the base URL; the app adds endpoint paths itself.
+
+For local-only development on a computer and phone on the same Wi-Fi, an HTTP LAN URL can be used only when the app's local-development network-security settings permit it. Production builds should use HTTPS.
 
 ## AI text chat setup
 
-The authenticated `POST /v1/chat` endpoint stores each conversation under the verified Firebase UID. It calls an OpenAI-compatible chat-completions API from the backend only; the provider key must never be placed in the Android app or committed to Git.
+The authenticated POST /v1/chat endpoint stores each conversation under the verified Firebase UID. It calls an OpenAI-compatible chat-completions API from the backend only; the provider key must never be placed in the Android app or committed to Git.
 
 Set these variables in the backend hosting environment:
-- `FIREBASE_PROJECT_ID`
-- `AVA_AI_API_KEY`
-- `AVA_AI_BASE_URL` (default: `https://api.openai.com/v1`)
-- `AVA_AI_MODEL` (default: `gpt-4o-mini`)
+- FIREBASE_PROJECT_ID
+- AVA_AI_API_KEY
+- AVA_AI_BASE_URL (default: https://api.openai.com/v1)
+- AVA_AI_MODEL (default: gpt-4o-mini)
 
-Deploy the backend with HTTPS, then build the Android app with Gradle property `AVA_API_BASE_URL` set to that HTTPS base URL. The default `10.0.2.2` address is only for an Android emulator and will not work from a physical phone.
+The backend uses Firebase Admin Application Default Credentials via GOOGLE_APPLICATION_CREDENTIALS. Keep the service-account JSON outside the repository.
 
 ## Anam integration plan
 
@@ -85,11 +80,12 @@ The official Anam flow requires the backend to exchange its server-only ANAM_API
 
 ## Roadmap
 
-1. Complete Firebase project configuration and verify Google sign-in on a physical Android device.
-2. Deploy the backend with HTTPS and Firebase Admin credentials.
-3. Add Anam avatar session endpoint and WebView/WebRTC client.
-4. Add Persian live speech and video conversations.
-5. Complete user-controlled memory management and per-user isolation.
-6. Add PDF/file extraction and retrieval.
-7. Add web search with source links.
-8. Add permission-gated tools with confirmation before consequential actions.
+1. Deploy the backend with HTTPS and Firebase Admin credentials.
+2. Configure the AI provider key on the backend only.
+3. Build the Android app with the real HTTPS API base URL and verify chat on a physical device.
+4. Add Anam avatar session endpoint and WebView/WebRTC client.
+5. Add Persian live speech and video conversations.
+6. Complete user-controlled memory management and per-user isolation.
+7. Add PDF/file extraction and retrieval.
+8. Add web search with source links.
+9. Add permission-gated tools with confirmation before consequential actions.
