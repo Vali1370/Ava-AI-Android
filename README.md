@@ -67,6 +67,18 @@ Open this repository in Android Studio, install Android SDK 35 and sync Gradle. 
 
 For a physical phone, configure the Gradle property AVA_API_BASE_URL to your computer/server LAN URL, for example http://192.168.1.10:8000/. The server and phone must be reachable on the same network. The current cleartext HTTP setting is for local development only; production deployment must use HTTPS.
 
+## AI text chat setup
+
+The authenticated `POST /v1/chat` endpoint stores each conversation under the verified Firebase UID. It calls an OpenAI-compatible chat-completions API from the backend only; the provider key must never be placed in the Android app or committed to Git.
+
+Set these variables in the backend hosting environment:
+- `FIREBASE_PROJECT_ID`
+- `AVA_AI_API_KEY`
+- `AVA_AI_BASE_URL` (default: `https://api.openai.com/v1`)
+- `AVA_AI_MODEL` (default: `gpt-4o-mini`)
+
+Deploy the backend with HTTPS, then build the Android app with Gradle property `AVA_API_BASE_URL` set to that HTTPS base URL. The default `10.0.2.2` address is only for an Android emulator and will not work from a physical phone.
+
 ## Anam integration plan
 
 The official Anam flow requires the backend to exchange its server-only ANAM_API_KEY for a short-lived session token. The Android client must receive only that temporary token, never the API key. The current documented client is the Anam JavaScript SDK using WebRTC; an Android implementation can host the web client in a permission-aware WebView. This integration is not active yet and will be added after account persona configuration and secure app-to-backend user authentication are in place.
