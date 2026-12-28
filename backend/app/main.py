@@ -9,7 +9,7 @@ from typing import Iterator
 from uuid import uuid4
 
 import firebase_admin
-from firebase_admin import auth as firebase_auth
+from firebase_admin import auth as firebase_auth, credentials
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -17,6 +17,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     firebase_project_id: str = Field(default="", alias="FIREBASE_PROJECT_ID")
+    firebase_service_account_json: str = Field(default="", alias="FIREBASE_SERVICE_ACCOUNT_JSON")
     database_path: str = Field(default="./ava_memory.sqlite3", alias="AVA_DATABASE_PATH")
     ai_api_key: str = Field(default="", alias="AVA_AI_API_KEY")
     ai_base_url: str = Field(default="https://api.openai.com/v1", alias="AVA_AI_BASE_URL")
@@ -78,7 +79,17 @@ def startup() -> None:
         firebase_app = firebase_admin.get_app()
     except ValueError:
         try:
-            firebase_app = firebase_admin.initialize_app(options={"projectId": settings.firebase_project_id})
+            if settings.firebase_service_account_json.strip():
+                service_account_info = json.loads(settings.firebase_service_account_json)
+                firebase_credential = credentials.Certificate(service_account_info)
+                firebase_app = firebase_admin.initialize_app(
+                    credential=firebase_credential,
+                    options={"projectId": settings.firebase_project_id},
+                )
+            else:
+                firebase_app = firebase_admin.initialize_app(
+                    options={"projectId": settings.firebase_project_id}
+                )
         except Exception:
             firebase_app = None
 
