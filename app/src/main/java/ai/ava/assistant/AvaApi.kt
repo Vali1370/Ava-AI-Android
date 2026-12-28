@@ -31,6 +31,32 @@ object AvaApi {
         }
     }
 
+
+    suspend fun sendChat(message: String, conversationId: String?): AvaChatReply = withContext(Dispatchers.IO) {
+        val connection = authorizedConnection("/v1/chat", "POST").apply {
+            doOutput = true
+            connectTimeout = 15_000
+            readTimeout = 75_000
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            val payload = JSONObject().put("message", message)
+            if (!conversationId.isNullOrBlank()) payload.put("conversation_id", conversationId)
+            connection.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(payload.toString()) }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val json = JSONObject(body.ifBlank { "{}" })
+            if (code !in 200..299) {
+                val detail = json.optString("detail").ifBlank { "خطای سرور: $code" }
+                throw IllegalStateException(detail)
+            }
+            AvaChatReply(json.getString("conversation_id"), json.getString("reply"))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     suspend fun checkHealth(): String = withContext(Dispatchers.IO) {
         val connection = (URL(BuildConfig.AVA_API_BASE_URL.trimEnd('/') + "/health")
             .openConnection() as HttpURLConnection).apply {
