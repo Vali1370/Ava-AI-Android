@@ -2,6 +2,7 @@ package ai.ava.assistant
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.webkit.ConsoleMessage
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -50,7 +51,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
             status = "در حال دریافت نشست امن از Anam…"
             try {
                 sessionToken = AvaApi.createAnamSessionToken()
-                status = "توکن موقت دریافت شد؛ در حال راه‌اندازی آواتار…"
+                status = "توکن موقت دریافت شد؛ در حال راه‌اندازی تصویر و صدای آوا…"
             } catch (error: Exception) {
                 status = error.localizedMessage ?: "اتصال به Anam ناموفق بود."
             } finally {
@@ -91,6 +92,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
+                        setBackgroundColor(android.graphics.Color.rgb(16, 19, 33))
                         webViewClient = WebViewClient()
                         webChromeClient = object : WebChromeClient() {
                             override fun onPermissionRequest(request: PermissionRequest) {
@@ -107,7 +109,15 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                                     request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                                 } else {
                                     request.deny()
+                                    status = "درخواست دسترسی رسانه از مبدأ ناشناس یا بدون مجوز رد شد."
                                 }
+                            }
+
+                            override fun onConsoleMessage(message: ConsoleMessage): Boolean {
+                                if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                    status = "خطای داخلی آواتار: ${message.message().take(140)}"
+                                }
+                                return true
                             }
                         }
                         loadDataWithBaseURL(
@@ -162,15 +172,15 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
 
 private val AVATAR_HTML = """
 <!doctype html>
-<html lang="fa">
+<html lang="fa" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif}
-main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
-video{width:100%;height:100%;max-height:230px;object-fit:cover;background:#171a2b;border-radius:14px}
-#state{font-size:12px;color:#b7a1ff;text-align:center;padding:4px}
+html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif;overflow:hidden}
+main{height:100%;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:2px}
+video{display:block;width:100%;height:calc(100% - 28px);min-height:120px;max-height:190px;aspect-ratio:3/2;object-fit:contain;background:#080a12;border-radius:14px}
+#state{font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;max-width:100%;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -179,11 +189,34 @@ video{width:100%;height:100%;max-height:230px;object-fit:cover;background:#171a2
 <div id="state">آواتار آماده اتصال است.</div>
 </main>
 <script>
+const state = document.getElementById('state');
+const video = document.getElementById('avatar-video');
+
+window.addEventListener('error', (event) => {
+  state.textContent = 'خطای بارگذاری آواتار: ' + (event.message || 'خطای JavaScript');
+});
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  state.textContent = 'خطای ارتباط زنده: ' + (reason?.message || String(reason || 'نامشخص'));
+});
+video.addEventListener('loadedmetadata', () => {
+  state.textContent = 'دریافت مشخصات ویدئو؛ منتظر تصویر آوا…';
+});
+video.addEventListener('playing', () => {
+  state.textContent = 'تصویر زنده آوا در حال پخش است.';
+});
+video.addEventListener('waiting', () => {
+  state.textContent = 'اتصال برقرار است؛ دریافت فریم ویدئو کمی طول کشیده است…';
+});
+video.addEventListener('error', () => {
+  state.textContent = 'خطای پخش ویدئو (کد ' + (video.error?.code || 'نامشخص') + ').';
+});
+
 window.pendingAvaToken = null;
 window.startAvaAnam = function(token) {
   if (!window.createAvaAnamClient) {
     window.pendingAvaToken = token;
-    document.getElementById('state').textContent = 'در حال آماده‌سازی ارتباط…';
+    state.textContent = 'در حال بارگذاری SDK آواتار…';
     return;
   }
   return window.createAvaAnamClient(token);
@@ -193,30 +226,56 @@ window.stopAvaAnam = async function() {
     try { await window.avaAnamClient.stopStreaming(); } catch (_) {}
     window.avaAnamClient = null;
   }
-  document.getElementById('state').textContent = 'گفت‌وگو پایان یافت.';
+  video.srcObject = null;
+  state.textContent = 'گفت‌وگو پایان یافت.';
 };
 </script>
 <script type="module">
-import { createClient, AnamEvent } from 'https://esm.sh/@anam-ai/js-sdk@latest';
+import { createClient, AnamEvent } from 'https://esm.sh/@anam-ai/js-sdk@4.31.0';
+
 window.createAvaAnamClient = async function(token) {
-  const state = document.getElementById('state');
-  state.textContent = 'در حال برقراری ارتباط زنده…';
+  state.textContent = 'در حال برقراری ارتباط تصویری…';
   try {
     if (window.avaAnamClient) await window.avaAnamClient.stopStreaming();
-    const client = createClient(token);
-    window.avaAnamClient = client;
-    client.addListener(AnamEvent.SESSION_READY, () => {
-      state.textContent = 'متصل شدی؛ با آوا صحبت کن.';
+
+    // Prefer TURN relay on restrictive mobile/VPN networks where direct UDP may fail.
+    const client = createClient(token, {
+      rtcConfiguration: { iceTransportPolicy: 'relay' }
     });
-    client.addListener(AnamEvent.CONNECTION_CLOSED, () => {
-      state.textContent = 'ارتباط پایان یافت.';
+    window.avaAnamClient = client;
+
+    client.addListener(AnamEvent.SESSION_READY, () => {
+      state.textContent = 'ارتباط برقرار شد؛ منتظر اولین فریم تصویر هستیم…';
+    });
+    client.addListener(AnamEvent.VIDEO_PLAY_STARTED, () => {
+      state.textContent = 'تصویر زنده آوا فعال شد.';
+    });
+    client.addListener(AnamEvent.CONNECTION_CLOSED, (reason, details) => {
+      state.textContent = 'ارتباط پایان یافت: ' + (details || reason || 'بدون توضیح');
       window.avaAnamClient = null;
     });
+
     await client.streamToVideoElement('avatar-video');
+
+    // Request Persian input/transcription and instruct the persona to answer in Persian.
+    client.sendDataMessage(JSON.stringify({
+      message_type: 'persona_config',
+      data: { languageCode: 'fa' }
+    }));
+    client.addContext(
+      'The user speaks Persian (Farsi). Understand Persian speech and respond naturally in Persian. Use English only when the user explicitly asks for it.'
+    );
+
+    try {
+      await video.play();
+    } catch (playError) {
+      state.textContent = 'ارتباط شروع شد اما پخش ویدئو مجاز نشد: ' + (playError?.message || 'خطای پخش');
+    }
   } catch (error) {
-    state.textContent = 'خطا در اتصال: ' + (error?.message || 'خطای ناشناخته');
+    state.textContent = 'خطا در اتصال آواتار: ' + (error?.message || 'خطای ناشناخته');
   }
 };
+
 if (window.pendingAvaToken) {
   const token = window.pendingAvaToken;
   window.pendingAvaToken = null;
