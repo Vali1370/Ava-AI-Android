@@ -83,7 +83,7 @@ jobs:
           esac
       - name: Build debug APK
         env:
-          AVA_API_BASE_URL: ${{ vars.AVA_API_BASE_URL }}
+          AVA_API_BASE_URL: ${{ vars.AVA_API_BASE_URL || 'https://ava-ai-api-production-137415ac.up.railway.app/' }}
           AVA_KEYSTORE_PATH: ava-upload.jks
           AVA_KEYSTORE_PASSWORD: ${{ secrets.AVA_KEYSTORE_PASSWORD }}
           AVA_KEY_ALIAS: ${{ secrets.AVA_KEY_ALIAS }}
