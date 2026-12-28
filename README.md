@@ -12,7 +12,7 @@ Ava AI is an Android-first Persian conversational assistant foundation.
 - Authenticated POST /v1/chat endpoint using an OpenAI-compatible provider from the backend.
 - Backend base URL is configurable through the Gradle property AVA_API_BASE_URL.
 - The app includes a live /health connectivity check.
-- GitHub Actions checks backend syntax and builds the Android debug APK.
+- GitHub Actions builds the Android debug APK and now requires the AVA_API_BASE_URL repository variable to be an HTTPS URL.
 
 **Not live yet:** Anam avatar streaming, microphone/video calls, document ingestion, web search and action tools. The text-chat backend is implemented, but it only works after backend deployment and provider configuration.
 
@@ -58,7 +58,7 @@ Render documentation:
 
 The emulator-only address http://10.0.2.2:8000/ is not usable from a physical phone. For a physical phone, the app must be built with the deployed backend's HTTPS URL.
 
-Set the GitHub Actions repository variable AVA_API_BASE_URL to the Render service base URL, for example https://YOUR-SERVICE.onrender.com/. Then run the Android build workflow. The workflow passes that value to Gradle as -PAVA_API_BASE_URL=... . For local Android Studio builds, pass the same Gradle property. Do not include /v1/chat or /health in the base URL; the app adds endpoint paths itself.
+Set the GitHub Actions repository variable AVA_API_BASE_URL to the Render service base URL, for example https://YOUR-SERVICE.onrender.com/. Then run the Android build workflow (Actions → Android build → Run workflow). The workflow passes that value to Gradle as -PAVA_API_BASE_URL=... and stops with a clear error if the variable is missing or is not HTTPS. For local Android Studio builds, pass the same Gradle property. Do not include /v1/chat or /health in the base URL; the app adds endpoint paths itself.
 
 For local-only development on a computer and phone on the same Wi-Fi, an HTTP LAN URL can be used only when the app's local-development network-security settings permit it. Production builds should use HTTPS.
 
