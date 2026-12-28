@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     ai_api_key: str = Field(default="", alias="AVA_AI_API_KEY")
     ai_base_url: str = Field(default="https://api.openai.com/v1", alias="AVA_AI_BASE_URL")
     ai_model: str = Field(default="gpt-4o-mini", alias="AVA_AI_MODEL")
+    anam_api_key: str = Field(default="", alias="ANAM_API_KEY")
+    anam_persona_id: str = Field(default="", alias="ANAM_PERSONA_ID")
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
@@ -175,6 +177,48 @@ def request_ai_reply(history: list[dict[str, str]]) -> str:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "ava-ai-api"}
+
+
+
+@app.post("/v1/anam/session")
+def create_anam_session(user_id: str = Depends(require_user)) -> dict[str, str]:
+    """Create a short-lived Anam session token for an authenticated Ava user."""
+    if not settings.anam_api_key or not settings.anam_persona_id:
+        raise HTTPException(status_code=503, detail="Anam is not configured on the server.")
+
+    payload = json.dumps({
+        "personaConfig": {"personaId": settings.anam_persona_id}
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        "https://api.anam.ai/v1/auth/session-token",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {settings.anam_api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        session_token = result.get("sessionToken")
+        if not isinstance(session_token, str) or not session_token.strip():
+            logger.error("Anam session-token response did not contain a valid token")
+            raise HTTPException(status_code=502, detail="Anam returned an invalid session response.")
+        logger.info("Anam session token created for authenticated Ava user")
+        return {"sessionToken": session_token}
+    except urllib.error.HTTPError as error:
+        logger.error("Anam session-token request failed with HTTP %s", error.code)
+        if error.code == 429:
+            raise HTTPException(status_code=429, detail="Anam is temporarily rate limiting requests.")
+        raise HTTPException(status_code=502, detail="Anam could not create a session token.")
+    except (urllib.error.URLError, TimeoutError):
+        logger.exception("Could not connect to Anam session-token API")
+        raise HTTPException(status_code=502, detail="Could not connect to Anam.")
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        logger.exception("Anam returned an unreadable session-token response")
+        raise HTTPException(status_code=502, detail="Anam returned an unreadable response.")
 
 
 @app.get("/v1/me")
