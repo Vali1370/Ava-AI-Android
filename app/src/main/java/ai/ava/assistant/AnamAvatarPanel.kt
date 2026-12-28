@@ -205,7 +205,7 @@ window.createAvaAnamClient = async function(token) {
     if (window.avaAnamClient) await window.avaAnamClient.stopStreaming();
     const client = createClient(token);
     window.avaAnamClient = client;
-    client.addListener(AnamEvent.CONNECTION_ESTABLISHED, () => {
+    client.addListener(AnamEvent.SESSION_READY, () => {
       state.textContent = 'متصل شدی؛ با آوا صحبت کن.';
     });
     client.addListener(AnamEvent.CONNECTION_CLOSED, () => {
