@@ -236,10 +236,19 @@ window.addEventListener('unhandledrejection', (event) => {
   setStatus('خطای ارتباط زنده: ' + (reason?.message || String(reason || 'نامشخص')));
 });
 video.addEventListener('loadedmetadata', () => {
-  setStatus('دریافت مشخصات ویدئو؛ منتظر تصویر آوا…');
+  setStatus('مشخصات ویدئو دریافت شد: ' + video.videoWidth + '×' + video.videoHeight +
+    '؛ وضعیت آماده‌سازی: ' + video.readyState);
 });
 video.addEventListener('playing', () => {
-  setStatus('تصویر زنده آوا در حال پخش است.');
+  setStatus('عنصر ویدئو در حال پخش است: ' + video.videoWidth + '×' + video.videoHeight);
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    video.requestVideoFrameCallback((now, metadata) => {
+      setStatus('اولین فریم واقعی دریافت شد: ' + metadata.width + '×' + metadata.height);
+    });
+  }
+});
+video.addEventListener('resize', () => {
+  setStatus('ابعاد فریم تغییر کرد: ' + video.videoWidth + '×' + video.videoHeight);
 });
 video.addEventListener('waiting', () => {
   setStatus('اتصال برقرار است؛ دریافت فریم ویدئو کمی طول کشیده است…');
@@ -283,8 +292,20 @@ window.createAvaAnamClient = async function(token) {
     client.addListener(AnamEvent.CONNECTION_ESTABLISHED, () => {
       setStatus('ارتباط برقرار شد؛ منتظر اولین فریم تصویر هستیم…');
     });
+    client.addListener(AnamEvent.VIDEO_STREAM_STARTED, (stream) => {
+      const tracks = stream?.getVideoTracks?.() || [];
+      const details = tracks.map((track) =>
+        track.readyState + (track.enabled ? '/enabled' : '/disabled') +
+        (track.muted ? '/muted' : '/unmuted')
+      ).join(', ');
+      setStatus('جریان ویدئو از Anam دریافت شد؛ ترک‌ها: ' + tracks.length +
+        (details ? ' (' + details + ')' : ''));
+    });
+    client.addListener(AnamEvent.AUDIO_STREAM_STARTED, () => {
+      setStatus('جریان صوتی آوا دریافت شد؛ بررسی جریان تصویر ادامه دارد…');
+    });
     client.addListener(AnamEvent.VIDEO_PLAY_STARTED, () => {
-      setStatus('تصویر زنده آوا فعال شد.');
+      setStatus('رویداد شروع پخش ویدئو دریافت شد؛ در انتظار تأیید فریم واقعی…');
     });
     client.addListener(AnamEvent.CONNECTION_CLOSED, (reason, details) => {
       setStatus('ارتباط پایان یافت: ' + (details || reason || 'بدون توضیح'));
