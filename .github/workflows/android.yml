@@ -2,7 +2,10 @@ name: Android build
 on:
   workflow_dispatch:
   push:
-    paths: ["app/**", "*.gradle.kts", "gradle.properties", ".github/workflows/android.yml"]
+    paths:
+      - "app/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -64,13 +67,27 @@ jobs:
               raise SystemExit("Decoded upload keystore is empty")
           print("Firebase JSON and upload keystore restored; package ID verified.")
           PY
+      - name: Validate backend URL
+        env:
+          AVA_API_BASE_URL: ${{ vars.AVA_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AVA_API_BASE_URL:-}" ]; then
+            echo "::error::Set the Actions repository variable AVA_API_BASE_URL to the deployed HTTPS backend URL before building."
+            exit 1
+          fi
+          case "$AVA_API_BASE_URL" in
+            https://*) ;;
+            *) echo "::error::AVA_API_BASE_URL must start with https://"; exit 1 ;;
+          esac
       - name: Build debug APK
         env:
+          AVA_API_BASE_URL: ${{ vars.AVA_API_BASE_URL }}
           AVA_KEYSTORE_PATH: ava-upload.jks
           AVA_KEYSTORE_PASSWORD: ${{ secrets.AVA_KEYSTORE_PASSWORD }}
           AVA_KEY_ALIAS: ${{ secrets.AVA_KEY_ALIAS }}
           AVA_KEY_PASSWORD: ${{ secrets.AVA_KEY_PASSWORD }}
-        run: gradle assembleDebug
+        run: gradle assembleDebug -PAVA_API_BASE_URL="${AVA_API_BASE_URL%/}/"
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
