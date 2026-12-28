@@ -88,7 +88,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
         ) {
             Text("آواتار زنده آوا", color = Color.White, fontSize = 18.sp)
             AndroidView(
-                modifier = Modifier.fillMaxWidth().height(230.dp),
+                modifier = Modifier.fillMaxWidth().height(350.dp),
                 factory = { context ->
                     WebView(context).apply {
                         // Keep WebRTC video on the hardware-accelerated WebView compositor.
@@ -208,8 +208,8 @@ private val AVATAR_HTML = """
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif;overflow:hidden}
-main{height:100%;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:2px}
-canvas{display:block;width:100%;height:calc(100% - 28px);min-height:120px;max-height:190px;aspect-ratio:3/2;object-fit:contain;background:#080a12;border-radius:14px} video{position:absolute;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+main{height:100%;width:100%;box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;justify-content:stretch;gap:6px;padding:2px}
+canvas{display:block;flex:1 1 auto;width:100%;height:100%;min-height:0;max-height:none;aspect-ratio:3/2;object-fit:contain;background:#080a12;border-radius:14px} video{position:absolute;left:-10000px;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #state{font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;max-width:100%;overflow-wrap:anywhere}
 </style>
 </head>
@@ -226,6 +226,7 @@ const canvas = document.getElementById('avatar-canvas');
 const canvasContext = canvas.getContext('2d', { alpha: false, desynchronized: true });
 let renderFrame = 0;
 let lastCanvasReport = 0;
+let canvasDrawCount = 0;
 function renderAvatarFrame(now) {
   if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
     if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
@@ -234,9 +235,12 @@ function renderAvatarFrame(now) {
     }
     try {
       canvasContext.drawImage(video, 0, 0, canvas.width, canvas.height);
-      if (now - lastCanvasReport > 2500) {
+      canvasDrawCount++;
+      if (canvasDrawCount === 1) {
+        setStatus('اولین رسم موفق روی Canvas: ' + canvas.width + '×' + canvas.height);
+      } else if (now - lastCanvasReport > 5000) {
         lastCanvasReport = now;
-        setStatus('فریم به Canvas منتقل شد: ' + canvas.width + '×' + canvas.height);
+        setStatus('Canvas فعال است؛ تعداد فریم‌های رسم‌شده: ' + canvasDrawCount + '؛ اندازه: ' + canvas.width + '×' + canvas.height);
       }
     } catch (error) {
       setStatus('خطای انتقال فریم به Canvas: ' + (error?.message || 'نامشخص'));
@@ -270,7 +274,9 @@ video.addEventListener('playing', () => {
   if (!renderFrame) renderFrame = requestAnimationFrame(renderAvatarFrame);
   if (typeof video.requestVideoFrameCallback === 'function') {
     video.requestVideoFrameCallback((now, metadata) => {
-      setStatus('اولین فریم واقعی دریافت شد: ' + metadata.width + '×' + metadata.height);
+      if (canvasDrawCount === 0) {
+        setStatus('فریم ویدئو دریافت شد (' + metadata.width + '×' + metadata.height + ') اما هنوز روی Canvas رسم نشده است.');
+      }
     });
   }
 });
