@@ -8,7 +8,6 @@ import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -106,7 +105,8 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                 modifier = Modifier.fillMaxWidth().height(350.dp),
                 factory = { context ->
                     WebView(context).apply {
-                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        // Keep WebView on its default layer type. Forcing LAYER_TYPE_HARDWARE
+                        // can cause decoded HTML video to render black on affected Android WebView builds.
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
