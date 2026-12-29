@@ -376,7 +376,10 @@ let avaLastFrameMediaTime = -1;
 let avaFrameCallbackActive = false;
 let avaPixelSample = 'not-sampled';
 let avaLastNativeFrameAt = 0;
+let avaLastPixelSampleAt = 0;
 let avaNativeFrameSequence = 0;
+let avaSpeechState = 'منتظر گفتار';
+let avaLastUserTranscript = '';
 
 // Observe the SDK-created peer connection without replacing its media streams.
 function installAvaPeerDiagnostics() {
@@ -404,43 +407,44 @@ function startAvaDiagnostics() {
         ? metadata.mediaTime : avaLastFrameMediaTime;
       try {
         if (displayContext && video.videoWidth > 0 && video.videoHeight > 0) {
-          // A 432x288 transfer frame is enough for the current avatar panel and
-          // reduces JPEG encoding, bridge traffic and Android bitmap decode cost.
-          if (displayCanvas.width !== 432 || displayCanvas.height !== 288) {
-            displayCanvas.width = 432;
-            displayCanvas.height = 288;
-          }
-          // Render decoded frames into a normal HTML canvas surface while the hidden
-          // video element continues to own the SDK stream and audio playback.
-          displayContext.drawImage(video, 0, 0, displayCanvas.width, displayCanvas.height);
-          // WebView reports decoded/presented frames but its HTML video/canvas
-          // compositor is black on the affected device. Mirror a throttled JPEG
-          // frame to Android's native ImageView, leaving Anam's SDK media path intact.
+          // Mirror at up to 15 fps. Draw/encode only when a native frame is due,
+          // rather than doing canvas work for every decoded WebRTC frame.
           const now = performance.now();
-          if (now - avaLastNativeFrameAt >= 100 &&
+          if (now - avaLastNativeFrameAt >= 66 &&
               window.AvaAndroid &&
               typeof window.AvaAndroid.showAvatarFrame === 'function') {
             avaLastNativeFrameAt = now;
+            if (displayCanvas.width !== 384 || displayCanvas.height !== 256) {
+              displayCanvas.width = 384;
+              displayCanvas.height = 256;
+            }
+            displayContext.drawImage(video, 0, 0, displayCanvas.width, displayCanvas.height);
             try {
-              const jpeg = displayCanvas.toDataURL('image/jpeg', 0.62);
+              const jpeg = displayCanvas.toDataURL('image/jpeg', 0.50);
               window.AvaAndroid.showAvatarFrame(
                 jpeg.substring(jpeg.indexOf(',') + 1),
                 ++avaNativeFrameSequence
               );
             } catch (_) {}
-          }
-          const sampleCanvas = document.createElement('canvas');
-          sampleCanvas.width = 16;
-          sampleCanvas.height = 16;
-          const ctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
-          if (ctx) {
-            ctx.drawImage(displayCanvas, 0, 0, 16, 16);
-          }
-          if (ctx) {
-          const pixels = ctx.getImageData(0, 0, 16, 16).data;
-          let total = 0;
-          for (let i = 0; i < pixels.length; i += 4) total += pixels[i] + pixels[i + 1] + pixels[i + 2];
-          avaPixelSample = 'rgb-mean=' + Math.round(total / (16 * 16 * 3));
+            // Pixel diagnostics are sampled occasionally, not on every frame.
+            if (now - avaLastPixelSampleAt >= 2000) {
+              avaLastPixelSampleAt = now;
+              try {
+                const sampleCanvas = document.createElement('canvas');
+                sampleCanvas.width = 8;
+                sampleCanvas.height = 8;
+                const ctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+                if (ctx) {
+                  ctx.drawImage(displayCanvas, 0, 0, 8, 8);
+                  const pixels = ctx.getImageData(0, 0, 8, 8).data;
+                  let total = 0;
+                  for (let i = 0; i < pixels.length; i += 4) {
+                    total += pixels[i] + pixels[i + 1] + pixels[i + 2];
+                  }
+                  avaPixelSample = 'rgb-mean=' + Math.round(total / (8 * 8 * 3));
+                }
+              } catch (_) {}
+            }
           }
         }
       } catch (error) {
@@ -503,8 +507,10 @@ function startAvaDiagnostics() {
       ? 'audio=' + inboundAudio.bytes + 'B/' + inboundAudio.packets + 'pkts/' +
         inboundAudio.lost + 'lost'
       : 'audio-rtp=none';
-    setStatus('عیب‌یابی WebRTC: ' + pcInfo + '؛ ' + trackInfo + '؛ ' +
-      videoInfo + '؛ ' + videoStats + '؛ ' + audioStats + '؛ presented=' + avaPresentedFrames + '؛ ' + avaPixelSample,
+    setStatus('WebRTC: ' + pcInfo + '؛ ' + trackInfo + '؛ ' +
+      videoInfo + '؛ ' + videoStats + '؛ ' + audioStats +
+      '؛ گفتار=' + avaSpeechState + '؛ متن=' + (avaLastUserTranscript || 'هنوز دریافت نشده').slice(-90) +
+      '؛ presented=' + avaPresentedFrames + '؛ ' + avaPixelSample,
       inboundVideo && inboundVideo.decoded > 0 ? 'connected' : 'connecting');
     if (ticks >= 12 && avaDiagnosticsTimer) {
       clearInterval(avaDiagnosticsTimer);
@@ -607,6 +613,24 @@ window.createAvaAnamClient = async function(token, attempt) {
     client.addListener(AnamEvent.CONNECTION_ESTABLISHED, function() {
       if (attempt !== avaAttemptId || activeAvaClient !== client) return;
       setStatus('ارتباط آوا برقرار شد؛ می‌توانی صحبت کنی.', 'connected');
+    });
+    // Server-side VAD events confirm whether microphone audio reaches Anam.
+    client.addListener(AnamEvent.USER_SPEECH_STARTED, function() {
+      if (attempt !== avaAttemptId || activeAvaClient !== client) return;
+      avaSpeechState = 'صدای کاربر دریافت شد';
+    });
+    client.addListener(AnamEvent.USER_SPEECH_ENDED, function() {
+      if (attempt !== avaAttemptId || activeAvaClient !== client) return;
+      avaSpeechState = 'در حال تشخیص گفتار';
+    });
+    // The SDK streams recognized user text in chunks; show it locally for diagnosis.
+    client.addListener(AnamEvent.MESSAGE_STREAM_EVENT_RECEIVED, function(event) {
+      if (attempt !== avaAttemptId || activeAvaClient !== client || !event) return;
+      if (event.role === 'user') {
+        if (event.contentIndex === 0) avaLastUserTranscript = '';
+        avaLastUserTranscript = (avaLastUserTranscript + (event.content || '')).slice(-180);
+        avaSpeechState = 'متن گفتار دریافت شد';
+      }
     });
     client.addListener(AnamEvent.VIDEO_STREAM_STARTED, function(stream) {
       if (attempt !== avaAttemptId || activeAvaClient !== client) return;
