@@ -269,7 +269,7 @@ main{height:100%;width:100%;box-sizing:border-box;display:flex;align-items:stret
 <video id="avatar-video" autoplay playsinline></video>
 <div id="state">آواتار آماده اتصال است.</div>
 </main>
-<script>
+<script type="module">
 const state = document.getElementById('state');
 const video = document.getElementById('avatar-video');
 
@@ -372,7 +372,7 @@ window.stopAvaAnam = async function(releaseWebView) {
   }
 };
 
-<script type="module">
+
 import { createClient, AnamEvent } from 'https://esm.sh/@anam-ai/js-sdk@4.31.0';
 
 window.createAvaAnamClient = async function(token, attempt) {
