@@ -292,6 +292,12 @@ window.addEventListener('unhandledrejection', function(event) {
 
 video.addEventListener('loadedmetadata', function() {
   setStatus('مشخصات ویدئوی آوا دریافت شد: ' + video.videoWidth + '×' + video.videoHeight, 'connecting');
+  // Wait until the SDK has attached the remote MediaStream before nudging playback.
+  if (video.paused) {
+    video.play().catch(function(error) {
+      setStatus('پخش ویدئو هنوز مجاز نشد: ' + (error && error.name ? error.name : 'خطا'), 'connecting');
+    });
+  }
 });
 video.addEventListener('playing', function() {
   setStatus('پخش مستقیم تصویر و صدای آوا آغاز شد.', 'connected');
@@ -308,6 +314,69 @@ let avaAttemptId = 0;
 let activeAvaClient = null;
 let avaStartPromise = null;
 let avaStopPromise = null;
+let avaPeerConnection = null;
+let avaDiagnosticsTimer = null;
+
+// Observe the SDK-created peer connection without replacing its media streams.
+function installAvaPeerDiagnostics() {
+  const proto = window.RTCPeerConnection && window.RTCPeerConnection.prototype;
+  if (!proto || proto.__avaDiagnosticsInstalled) return;
+  proto.__avaDiagnosticsInstalled = true;
+  const original = proto.addTransceiver;
+  if (typeof original !== 'function') return;
+  proto.addTransceiver = function() {
+    avaPeerConnection = this;
+    return original.apply(this, arguments);
+  };
+}
+
+function startAvaDiagnostics() {
+  if (avaDiagnosticsTimer) clearInterval(avaDiagnosticsTimer);
+  let ticks = 0;
+  avaDiagnosticsTimer = setInterval(async function() {
+    ticks += 1;
+    const tracks = video.srcObject && video.srcObject.getTracks
+      ? video.srcObject.getTracks() : [];
+    let inboundVideo = null;
+    try {
+      if (avaPeerConnection) {
+        const stats = await avaPeerConnection.getStats();
+        stats.forEach(function(report) {
+          if (report.type === 'inbound-rtp' && report.kind === 'video') {
+            inboundVideo = {
+              bytes: report.bytesReceived || 0,
+              packets: report.packetsReceived || 0,
+              frames: report.framesReceived || 0,
+              decoded: report.framesDecoded || 0,
+              lost: report.packetsLost || 0
+            };
+          }
+        });
+      }
+    } catch (_) {}
+    const trackInfo = tracks.map(function(track) {
+      return track.kind + ':' + track.readyState +
+        (track.muted ? ':muted' : '') + (track.enabled ? ':enabled' : ':disabled');
+    }).join(', ') || 'track-not-attached-yet';
+    const videoInfo = video.videoWidth + 'x' + video.videoHeight +
+      ', readyState=' + video.readyState + ', paused=' + video.paused;
+    const statsInfo = inboundVideo
+      ? ', received=' + inboundVideo.bytes + 'B, frames=' + inboundVideo.frames +
+        ', decoded=' + inboundVideo.decoded + ', lost=' + inboundVideo.lost
+      : ', inbound-video-stats=not-available';
+    setStatus('بررسی تصویر: ' + trackInfo + '؛ ' + videoInfo + statsInfo,
+      inboundVideo && inboundVideo.decoded > 0 ? 'connected' : 'connecting');
+    if (ticks >= 12 && avaDiagnosticsTimer) {
+      clearInterval(avaDiagnosticsTimer);
+      avaDiagnosticsTimer = null;
+    }
+  }, 2000);
+}
+
+function stopAvaDiagnostics() {
+  if (avaDiagnosticsTimer) clearInterval(avaDiagnosticsTimer);
+  avaDiagnosticsTimer = null;
+}
 
 window.startAvaAnam = async function(token) {
   if (avaStopPromise) {
@@ -356,6 +425,8 @@ window.stopAvaAnam = async function(releaseWebView) {
       setStatus('هنگام بستن نشست هشدار دریافت شد: ' +
         (error && error.message ? error.message : 'نامشخص'), 'closed');
     } finally {
+      stopAvaDiagnostics();
+      avaPeerConnection = null;
       video.pause();
       video.srcObject = null;
       setStatus('گفت‌وگو پایان یافت و نشست آزاد شد.', 'closed');
@@ -380,9 +451,10 @@ window.createAvaAnamClient = async function(token, attempt) {
 
   let client = null;
   try {
-    client = createClient(token, {
-      rtcConfiguration: { iceTransportPolicy: 'relay' }
-    });
+    // Use the SDK/browser default ICE policy. Relay-only can suppress usable
+    // direct candidates on some mobile networks and is not used by the reference player.
+    installAvaPeerDiagnostics();
+    client = createClient(token);
 
     // Keep exactly one live client reference. All events are fenced by attempt + identity.
     if (attempt !== avaAttemptId) {
@@ -397,6 +469,7 @@ window.createAvaAnamClient = async function(token, attempt) {
     });
     client.addListener(AnamEvent.VIDEO_STREAM_STARTED, function(stream) {
       if (attempt !== avaAttemptId || activeAvaClient !== client) return;
+      startAvaDiagnostics();
       const tracks = stream && stream.getVideoTracks ? stream.getVideoTracks() : [];
       const info = tracks.map(function(track) {
         return 'state=' + track.readyState + ',enabled=' + track.enabled +
@@ -416,6 +489,8 @@ window.createAvaAnamClient = async function(token, attempt) {
     client.addListener(AnamEvent.CONNECTION_CLOSED, function(reason, details) {
       if (attempt !== avaAttemptId || activeAvaClient !== client) return;
       activeAvaClient = null;
+      stopAvaDiagnostics();
+      avaPeerConnection = null;
       video.pause();
       video.srcObject = null;
       setStatus('ارتباط پایان یافت: ' + (details || reason || 'بدون توضیح'), 'closed');
@@ -439,7 +514,8 @@ window.createAvaAnamClient = async function(token, attempt) {
 
     video.muted = false;
     video.volume = 1;
-    if (video.paused) await video.play();
+    // The SDK attaches srcObject on its internal ontrack handler. Do not call
+    // play() immediately here: Android WebView can race the pending stream load.
 
     if (attempt !== avaAttemptId || activeAvaClient !== client) {
       try { await client.stopStreaming(); } catch (_) {}
