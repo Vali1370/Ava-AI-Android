@@ -259,8 +259,8 @@ private val AVATAR_HTML = """
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif;overflow:hidden}
-main{position:relative;height:100%;width:100%;box-sizing:border-box;display:block;overflow:hidden;padding:2px;isolation:isolate}
-#avatar-video{position:absolute;inset:2px;display:block;width:calc(100% - 4px);height:calc(100% - 4px);min-width:0;min-height:0;object-fit:contain;background:#080a12;border:0;border-radius:14px;opacity:1;visibility:visible;z-index:1;transform:translateZ(0);backface-visibility:hidden}
+main{position:relative;height:100%;width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:2px}
+#avatar-video{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;background:#080a12;border:0;border-radius:14px;opacity:1;visibility:visible}
 #state{position:absolute;left:8px;right:8px;bottom:8px;z-index:2;font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;overflow-wrap:anywhere;pointer-events:none;text-shadow:0 1px 3px #000}
 </style>
 </head>
