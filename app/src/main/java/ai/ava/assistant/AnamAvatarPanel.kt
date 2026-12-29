@@ -2,6 +2,11 @@ package ai.ava.assistant
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -104,7 +109,12 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(350.dp),
                 factory = { context ->
-                    WebView(context).apply {
+                    val nativeFrameView = ImageView(context).apply {
+                        setBackgroundColor(android.graphics.Color.rgb(8, 10, 18))
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        contentDescription = "تصویر زنده آوا"
+                    }
+                    val avatarWebView = WebView(context).apply {
                         // Keep WebView on its default layer type. Forcing LAYER_TYPE_HARDWARE
                         // can cause decoded HTML video to render black on affected Android WebView builds.
                         settings.javaScriptEnabled = true
@@ -126,6 +136,21 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                                             sessionToken = null
                                         }
                                     }
+                                }
+                            }
+
+                            @JavascriptInterface
+                            fun showAvatarFrame(jpegBase64: String) {
+                                // The HTML video and canvas stay inside WebView; only the
+                                // final JPEG frame crosses the bridge to a native ImageView.
+                                if (jpegBase64.length > 350_000) return
+                                try {
+                                    val bytes = Base64.decode(jpegBase64, Base64.DEFAULT)
+                                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+                                    activity.runOnUiThread {
+                                        nativeFrameView.setImageBitmap(bitmap)
+                                    }
+                                } catch (_: Exception) {
                                 }
                             }
 
@@ -190,8 +215,26 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                             null
                         )
                     }
+                    FrameLayout(context).apply {
+                        addView(
+                            avatarWebView,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        )
+                        addView(
+                            nativeFrameView,
+                            FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        )
+                    }
                 },
-                update = { webView = it }
+                update = { container ->
+                    webView = (container as? FrameLayout)?.getChildAt(0) as? WebView
+                }
             )
 
             Button(
@@ -324,6 +367,7 @@ let avaPresentedFrames = 0;
 let avaLastFrameMediaTime = -1;
 let avaFrameCallbackActive = false;
 let avaPixelSample = 'not-sampled';
+let avaLastNativeFrameAt = 0;
 
 // Observe the SDK-created peer connection without replacing its media streams.
 function installAvaPeerDiagnostics() {
@@ -358,6 +402,19 @@ function startAvaDiagnostics() {
           // Render decoded frames into a normal HTML canvas surface while the hidden
           // video element continues to own the SDK stream and audio playback.
           displayContext.drawImage(video, 0, 0, displayCanvas.width, displayCanvas.height);
+          // WebView reports decoded/presented frames but its HTML video/canvas
+          // compositor is black on the affected device. Mirror a throttled JPEG
+          // frame to Android's native ImageView, leaving Anam's SDK media path intact.
+          const now = performance.now();
+          if (now - avaLastNativeFrameAt >= 125 &&
+              window.AvaAndroid &&
+              typeof window.AvaAndroid.showAvatarFrame === 'function') {
+            avaLastNativeFrameAt = now;
+            try {
+              const jpeg = displayCanvas.toDataURL('image/jpeg', 0.72);
+              window.AvaAndroid.showAvatarFrame(jpeg.substring(jpeg.indexOf(',') + 1));
+            } catch (_) {}
+          }
           const sampleCanvas = document.createElement('canvas');
           sampleCanvas.width = 16;
           sampleCanvas.height = 16;
