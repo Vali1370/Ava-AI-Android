@@ -259,19 +259,23 @@ private val AVATAR_HTML = """
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif;overflow:hidden}
-main{position:relative;height:100%;width:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:2px}
-#avatar-video{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;background:#080a12;border:0;border-radius:14px;opacity:1;visibility:visible}
+main{position:relative;height:100%;width:100%;box-sizing:border-box;display:block;overflow:hidden;padding:2px}
+#avatar-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;pointer-events:none}
+#avatar-display{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;background:#080a12;border:0;border-radius:14px}
 #state{position:absolute;left:8px;right:8px;bottom:8px;z-index:2;font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;overflow-wrap:anywhere;pointer-events:none;text-shadow:0 1px 3px #000}
 </style>
 </head>
 <body>
 <main>
 <video id="avatar-video" autoplay playsinline></video>
+<canvas id="avatar-display"></canvas>
 <div id="state">آواتار آماده اتصال است.</div>
 </main>
 <script type="module">
 const state = document.getElementById('state');
 const video = document.getElementById('avatar-video');
+const displayCanvas = document.getElementById('avatar-display');
+const displayContext = displayCanvas.getContext('2d', { alpha: false });
 
 function setStatus(message, connectionState) {
   state.textContent = message;
@@ -346,16 +350,27 @@ function startAvaDiagnostics() {
       avaLastFrameMediaTime = metadata && typeof metadata.mediaTime === 'number'
         ? metadata.mediaTime : avaLastFrameMediaTime;
       try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 16;
-        canvas.height = 16;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (ctx && video.videoWidth > 0 && video.videoHeight > 0) {
-          ctx.drawImage(video, 0, 0, 16, 16);
+        if (displayContext && video.videoWidth > 0 && video.videoHeight > 0) {
+          if (displayCanvas.width !== video.videoWidth || displayCanvas.height !== video.videoHeight) {
+            displayCanvas.width = video.videoWidth;
+            displayCanvas.height = video.videoHeight;
+          }
+          // Render decoded frames into a normal HTML canvas surface while the hidden
+          // video element continues to own the SDK stream and audio playback.
+          displayContext.drawImage(video, 0, 0, displayCanvas.width, displayCanvas.height);
+          const sampleCanvas = document.createElement('canvas');
+          sampleCanvas.width = 16;
+          sampleCanvas.height = 16;
+          const ctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(displayCanvas, 0, 0, 16, 16);
+          }
+          if (ctx) {
           const pixels = ctx.getImageData(0, 0, 16, 16).data;
           let total = 0;
           for (let i = 0; i < pixels.length; i += 4) total += pixels[i] + pixels[i + 1] + pixels[i + 2];
           avaPixelSample = 'rgb-mean=' + Math.round(total / (16 * 16 * 3));
+          }
         }
       } catch (error) {
         avaPixelSample = 'sample-error=' + (error && error.name ? error.name : 'unknown');
