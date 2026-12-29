@@ -304,50 +304,56 @@ video.addEventListener('error', function() {
 });
 
 window.pendingAvaToken = null;
-window.avaAnamClient = null;
-window.avaAnamStartPromise = null;
-window.avaAnamStopPromise = null;
+let avaAttemptId = 0;
+let activeAvaClient = null;
+let avaStartPromise = null;
+let avaStopPromise = null;
 
 window.startAvaAnam = async function(token) {
-  if (window.avaAnamStartPromise) return window.avaAnamStartPromise;
+  if (avaStopPromise) {
+    try { await avaStopPromise; } catch (_) {}
+  }
+  if (avaStartPromise || activeAvaClient) return;
 
+  const attempt = ++avaAttemptId;
   if (!window.createAvaAnamClient) {
     window.pendingAvaToken = token;
     setStatus('در حال بارگذاری SDK آواتار…', 'connecting');
     return;
   }
 
-  window.avaAnamStartPromise = (async function() {
+  avaStartPromise = (async function() {
     try {
-      await window.createAvaAnamClient(token);
+      await window.createAvaAnamClient(token, attempt);
     } catch (error) {
-      setStatus('خطا در اتصال آواتار: ' + (error && error.message ? error.message : 'خطای ناشناخته'), 'error');
+      if (attempt === avaAttemptId) {
+        setStatus('خطا در اتصال آواتار: ' +
+          (error && error.message ? error.message : 'خطای ناشناخته'), 'error');
+      }
     }
   })();
 
   try {
-    await window.avaAnamStartPromise;
+    await avaStartPromise;
   } finally {
-    window.avaAnamStartPromise = null;
+    avaStartPromise = null;
   }
 };
 
 window.stopAvaAnam = async function(releaseWebView) {
-  if (window.avaAnamStopPromise) return window.avaAnamStopPromise;
+  if (avaStopPromise) return avaStopPromise;
 
-  window.avaAnamStopPromise = (async function() {
-    if (window.avaAnamStartPromise) {
-      try { await window.avaAnamStartPromise; } catch (_) {}
-    }
+  // Invalidate pending work immediately so late connection events cannot revive the UI.
+  ++avaAttemptId;
+  window.pendingAvaToken = null;
+  const client = activeAvaClient;
+  activeAvaClient = null;
 
-    window.pendingAvaToken = null;
-    const client = window.avaAnamClient;
-    window.avaAnamClient = null;
-
+  avaStopPromise = (async function() {
     try {
       if (client) await client.stopStreaming();
     } catch (error) {
-      setStatus('نشست بسته شد، اما پاک‌سازی SDK هشدار داد: ' +
+      setStatus('هنگام بستن نشست هشدار دریافت شد: ' +
         (error && error.message ? error.message : 'نامشخص'), 'closed');
     } finally {
       video.pause();
@@ -360,46 +366,53 @@ window.stopAvaAnam = async function(releaseWebView) {
   })();
 
   try {
-    await window.avaAnamStopPromise;
+    await avaStopPromise;
   } finally {
-    window.avaAnamStopPromise = null;
+    avaStopPromise = null;
   }
 };
-</script>
+
 <script type="module">
 import { createClient, AnamEvent } from 'https://esm.sh/@anam-ai/js-sdk@4.31.0';
 
-window.createAvaAnamClient = async function(token) {
+window.createAvaAnamClient = async function(token, attempt) {
   setStatus('در حال برقراری ارتباط تصویری و صوتی…', 'connecting');
 
   let client = null;
   try {
-    if (window.avaAnamClient) {
-      const previous = window.avaAnamClient;
-      window.avaAnamClient = null;
-      try { await previous.stopStreaming(); } catch (_) {}
-    }
-
     client = createClient(token, {
       rtcConfiguration: { iceTransportPolicy: 'relay' }
     });
-    window.avaAnamClient = client;
+
+    // Keep exactly one live client reference. All events are fenced by attempt + identity.
+    if (attempt !== avaAttemptId) {
+      await client.stopStreaming();
+      return;
+    }
+    activeAvaClient = client;
 
     client.addListener(AnamEvent.CONNECTION_ESTABLISHED, function() {
+      if (attempt !== avaAttemptId || activeAvaClient !== client) return;
       setStatus('ارتباط آوا برقرار شد؛ می‌توانی صحبت کنی.', 'connected');
     });
     client.addListener(AnamEvent.VIDEO_STREAM_STARTED, function(stream) {
+      if (attempt !== avaAttemptId || activeAvaClient !== client) return;
       const tracks = stream && stream.getVideoTracks ? stream.getVideoTracks() : [];
       setStatus('جریان تصویر دریافت شد؛ تعداد ترک‌های ویدئو: ' + tracks.length, 'connecting');
     });
     client.addListener(AnamEvent.AUDIO_STREAM_STARTED, function() {
+      if (attempt !== avaAttemptId || activeAvaClient !== client) return;
       setStatus('جریان صوتی آوا دریافت شد.', 'connected');
     });
     client.addListener(AnamEvent.VIDEO_PLAY_STARTED, function() {
+      if (attempt !== avaAttemptId || activeAvaClient !== client) return;
       setStatus('پخش تصویر آوا آغاز شد.', 'connected');
     });
     client.addListener(AnamEvent.CONNECTION_CLOSED, function(reason, details) {
-      if (window.avaAnamClient === client) window.avaAnamClient = null;
+      if (attempt !== avaAttemptId || activeAvaClient !== client) return;
+      activeAvaClient = null;
+      video.pause();
+      video.srcObject = null;
       setStatus('ارتباط پایان یافت: ' + (details || reason || 'بدون توضیح'), 'closed');
     });
 
@@ -410,19 +423,23 @@ window.createAvaAnamClient = async function(token) {
     video.muted = false;
     video.volume = 1;
     setStatus('درخواست اتصال WebRTC و فعال‌سازی میکروفون…', 'connecting');
+
     await client.streamToVideoElement('avatar-video');
+
+    // Stop may have been pressed while WebRTC signaling was in progress.
+    if (attempt !== avaAttemptId || activeAvaClient !== client) {
+      try { await client.stopStreaming(); } catch (_) {}
+      return;
+    }
 
     video.muted = false;
     video.volume = 1;
-    try {
-      if (video.paused) await video.play();
-    } catch (playError) {
-      setStatus('اتصال برقرار شد اما پخش خودکار مجاز نشد: ' +
-        (playError && playError.message ? playError.message : 'خطای پخش'), 'error');
-      throw playError;
-    }
+    if (video.paused) await video.play();
 
-    setStatus('درخواست اتصال ارسال شد؛ منتظر تأیید نهایی آوا هستیم…', 'connecting');
+    if (attempt !== avaAttemptId || activeAvaClient !== client) {
+      try { await client.stopStreaming(); } catch (_) {}
+      return;
+    }
 
     client.sendDataMessage(JSON.stringify({
       message_type: 'persona_config',
@@ -431,12 +448,16 @@ window.createAvaAnamClient = async function(token) {
     client.addContext(
       'The user speaks Persian (Farsi). Understand Persian speech and respond naturally in Persian. Use English only when the user explicitly asks for it.'
     );
+    setStatus('جریان آواتار آماده است؛ منتظر برقراری کامل ارتباط هستیم…', 'connecting');
   } catch (error) {
-    if (window.avaAnamClient === client) window.avaAnamClient = null;
+    if (activeAvaClient === client) activeAvaClient = null;
     try {
       if (client) await client.stopStreaming();
     } catch (_) {}
-    throw error;
+    if (attempt === avaAttemptId) {
+      setStatus('خطا در اتصال آواتار: ' +
+        (error && error.message ? error.message : 'خطای ناشناخته'), 'error');
+    }
   }
 };
 
