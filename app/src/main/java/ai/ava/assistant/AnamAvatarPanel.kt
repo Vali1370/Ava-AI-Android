@@ -398,43 +398,12 @@ window.createAvaAnamClient = async function(token, attempt) {
     client.addListener(AnamEvent.VIDEO_STREAM_STARTED, function(stream) {
       if (attempt !== avaAttemptId || activeAvaClient !== client) return;
       const tracks = stream && stream.getVideoTracks ? stream.getVideoTracks() : [];
-      const trackInfo = tracks.map(function(track) {
-        return track.readyState + (track.enabled ? '/enabled' : '/disabled') +
-          (track.muted ? '/muted' : '');
-      }).join(', ') || 'none';
-
-      // Explicitly attach the incoming remote stream as a WebView fallback.
-      // The SDK normally performs this itself; setting srcObject again is safe.
-      if (stream && video.srcObject !== stream) video.srcObject = stream;
-      video.autoplay = true;
-      video.playsInline = true;
-      video.setAttribute('playsinline', '');
-      video.setAttribute('webkit-playsinline', '');
-
-      setStatus('ترک تصویر دریافت شد: ' + tracks.length + ' (' + trackInfo + ')؛ آماده پخش…', 'connecting');
-      video.play().then(function() {
-        if (attempt === avaAttemptId && activeAvaClient === client) {
-          setStatus('جریان تصویر به پخش‌کننده متصل شد؛ منتظر فریم اول…', 'connecting');
-        }
-      }).catch(function(error) {
-        if (attempt === avaAttemptId && activeAvaClient === client) {
-          setStatus('پخش ویدئو رد شد: ' + (error && error.message ? error.message : 'نامشخص'), 'error');
-        }
-      });
-
-      tracks.forEach(function(track) {
-        track.addEventListener('unmute', function() {
-          if (attempt === avaAttemptId && activeAvaClient === client) {
-            setStatus('ترک تصویر فعال شد؛ در حال دریافت فریم…', 'connecting');
-            video.play().catch(function() {});
-          }
-        });
-        track.addEventListener('ended', function() {
-          if (attempt === avaAttemptId && activeAvaClient === client) {
-            setStatus('ترک تصویر از سمت سرور پایان یافت.', 'error');
-          }
-        });
-      });
+      const info = tracks.map(function(track) {
+        return 'state=' + track.readyState + ',enabled=' + track.enabled +
+          ',muted=' + track.muted;
+      }).join(' | ') || 'هیچ ترک ویدئویی در پارامتر رویداد نیست';
+      setStatus('رویداد تصویر Anam دریافت شد؛ ' + info +
+        '؛ videoWidth=' + video.videoWidth + ', videoHeight=' + video.videoHeight, 'connecting');
     });
     client.addListener(AnamEvent.AUDIO_STREAM_STARTED, function() {
       if (attempt !== avaAttemptId || activeAvaClient !== client) return;
