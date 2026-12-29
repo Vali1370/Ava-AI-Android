@@ -7,6 +7,7 @@ import android.util.Base64
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import java.util.concurrent.atomic.AtomicLong
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -109,6 +110,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
             AndroidView(
                 modifier = Modifier.fillMaxWidth().height(350.dp),
                 factory = { context ->
+                    val latestFrameSequence = AtomicLong(0L)
                     val nativeFrameView = ImageView(context).apply {
                         setBackgroundColor(android.graphics.Color.rgb(8, 10, 18))
                         scaleType = ImageView.ScaleType.FIT_CENTER
@@ -140,15 +142,21 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                             }
 
                             @JavascriptInterface
-                            fun showAvatarFrame(jpegBase64: String) {
-                                // The HTML video and canvas stay inside WebView; only the
-                                // final JPEG frame crosses the bridge to a native ImageView.
-                                if (jpegBase64.length > 350_000) return
+                            fun showAvatarFrame(jpegBase64: String, sequence: Long) {
+                                // Drop stale frames before and after decoding so a busy UI
+                                // thread never builds a queue of old images behind live audio.
+                                if (jpegBase64.length > 250_000) return
+                                if (sequence <= latestFrameSequence.get()) return
+                                latestFrameSequence.set(sequence)
                                 try {
                                     val bytes = Base64.decode(jpegBase64, Base64.DEFAULT)
                                     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
                                     activity.runOnUiThread {
-                                        nativeFrameView.setImageBitmap(bitmap)
+                                        if (sequence == latestFrameSequence.get()) {
+                                            nativeFrameView.setImageBitmap(bitmap)
+                                        } else {
+                                            bitmap.recycle()
+                                        }
                                     }
                                 } catch (_: Exception) {
                                 }
@@ -368,6 +376,7 @@ let avaLastFrameMediaTime = -1;
 let avaFrameCallbackActive = false;
 let avaPixelSample = 'not-sampled';
 let avaLastNativeFrameAt = 0;
+let avaNativeFrameSequence = 0;
 
 // Observe the SDK-created peer connection without replacing its media streams.
 function installAvaPeerDiagnostics() {
@@ -395,9 +404,11 @@ function startAvaDiagnostics() {
         ? metadata.mediaTime : avaLastFrameMediaTime;
       try {
         if (displayContext && video.videoWidth > 0 && video.videoHeight > 0) {
-          if (displayCanvas.width !== video.videoWidth || displayCanvas.height !== video.videoHeight) {
-            displayCanvas.width = video.videoWidth;
-            displayCanvas.height = video.videoHeight;
+          // A 432x288 transfer frame is enough for the current avatar panel and
+          // reduces JPEG encoding, bridge traffic and Android bitmap decode cost.
+          if (displayCanvas.width !== 432 || displayCanvas.height !== 288) {
+            displayCanvas.width = 432;
+            displayCanvas.height = 288;
           }
           // Render decoded frames into a normal HTML canvas surface while the hidden
           // video element continues to own the SDK stream and audio playback.
@@ -406,13 +417,16 @@ function startAvaDiagnostics() {
           // compositor is black on the affected device. Mirror a throttled JPEG
           // frame to Android's native ImageView, leaving Anam's SDK media path intact.
           const now = performance.now();
-          if (now - avaLastNativeFrameAt >= 125 &&
+          if (now - avaLastNativeFrameAt >= 100 &&
               window.AvaAndroid &&
               typeof window.AvaAndroid.showAvatarFrame === 'function') {
             avaLastNativeFrameAt = now;
             try {
-              const jpeg = displayCanvas.toDataURL('image/jpeg', 0.72);
-              window.AvaAndroid.showAvatarFrame(jpeg.substring(jpeg.indexOf(',') + 1));
+              const jpeg = displayCanvas.toDataURL('image/jpeg', 0.62);
+              window.AvaAndroid.showAvatarFrame(
+                jpeg.substring(jpeg.indexOf(',') + 1),
+                ++avaNativeFrameSequence
+              );
             } catch (_) {}
           }
           const sampleCanvas = document.createElement('canvas');
