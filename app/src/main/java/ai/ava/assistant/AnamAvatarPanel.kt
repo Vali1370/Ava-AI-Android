@@ -88,7 +88,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
         val token = sessionToken
         val view = webView
         if (token != null && view != null) {
-            view.evaluateJavascript("window.startAvaAnam(\${JSONObject.quote(token)})", null)
+            view.evaluateJavascript("window.startAvaAnam(${JSONObject.quote(token)})", null)
         }
     }
 
@@ -161,7 +161,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                                     } else {
                                         request.deny()
                                         status = when {
-                                            !originMatches -> "مبدأ درخواست میکروفون تأیید نشد: \${request.origin}"
+                                            !originMatches -> "مبدأ درخواست میکروفون تأیید نشد: ${request.origin}"
                                             !hasMicPermission -> "مجوز میکروفون اندروید در دسترس نیست."
                                             else -> "درخواست WebView شامل دسترسی میکروفون نبود."
                                         }
@@ -177,7 +177,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
 
                             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                                 if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                                    status = "خطای JavaScript آواتار: \${message.message().take(140)}"
+                                    status = "خطای JavaScript آواتار: ${message.message().take(140)}"
                                 }
                                 return true
                             }
