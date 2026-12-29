@@ -338,8 +338,13 @@ function startAvaDiagnostics() {
     const tracks = video.srcObject && video.srcObject.getTracks
       ? video.srcObject.getTracks() : [];
     let inboundVideo = null;
+    let inboundAudio = null;
+    let pcInfo = 'peer-connection-not-captured';
     try {
       if (avaPeerConnection) {
+        pcInfo = 'pc=' + avaPeerConnection.connectionState +
+          ', ice=' + avaPeerConnection.iceConnectionState +
+          ', signaling=' + avaPeerConnection.signalingState;
         const stats = await avaPeerConnection.getStats();
         stats.forEach(function(report) {
           if (report.type === 'inbound-rtp' && report.kind === 'video') {
@@ -351,20 +356,35 @@ function startAvaDiagnostics() {
               lost: report.packetsLost || 0
             };
           }
+          if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+            inboundAudio = {
+              bytes: report.bytesReceived || 0,
+              packets: report.packetsReceived || 0,
+              lost: report.packetsLost || 0
+            };
+          }
         });
       }
-    } catch (_) {}
+    } catch (error) {
+      pcInfo += ', stats-error=' + (error && error.name ? error.name : 'unknown');
+    }
     const trackInfo = tracks.map(function(track) {
       return track.kind + ':' + track.readyState +
         (track.muted ? ':muted' : '') + (track.enabled ? ':enabled' : ':disabled');
     }).join(', ') || 'track-not-attached-yet';
     const videoInfo = video.videoWidth + 'x' + video.videoHeight +
       ', readyState=' + video.readyState + ', paused=' + video.paused;
-    const statsInfo = inboundVideo
-      ? ', received=' + inboundVideo.bytes + 'B, frames=' + inboundVideo.frames +
-        ', decoded=' + inboundVideo.decoded + ', lost=' + inboundVideo.lost
-      : ', inbound-video-stats=not-available';
-    setStatus('بررسی تصویر: ' + trackInfo + '؛ ' + videoInfo + statsInfo,
+    const videoStats = inboundVideo
+      ? 'video=' + inboundVideo.bytes + 'B/' + inboundVideo.packets + 'pkts/' +
+        inboundVideo.frames + 'frames/' + inboundVideo.decoded + 'decoded/' +
+        inboundVideo.lost + 'lost'
+      : 'video-rtp=none';
+    const audioStats = inboundAudio
+      ? 'audio=' + inboundAudio.bytes + 'B/' + inboundAudio.packets + 'pkts/' +
+        inboundAudio.lost + 'lost'
+      : 'audio-rtp=none';
+    setStatus('عیب‌یابی WebRTC: ' + pcInfo + '؛ ' + trackInfo + '؛ ' +
+      videoInfo + '؛ ' + videoStats + '؛ ' + audioStats,
       inboundVideo && inboundVideo.decoded > 0 ? 'connected' : 'connecting');
     if (ticks >= 12 && avaDiagnosticsTimer) {
       clearInterval(avaDiagnosticsTimer);
@@ -505,6 +525,9 @@ window.createAvaAnamClient = async function(token, attempt) {
     setStatus('درخواست اتصال WebRTC و فعال‌سازی میکروفون…', 'connecting');
 
     await client.streamToVideoElement('avatar-video');
+    // streamToVideoElement resolves after starting signalling, not after the
+    // remote media tracks arrive. Start diagnostics now, not only on VIDEO_STREAM_STARTED.
+    startAvaDiagnostics();
 
     // Stop may have been pressed while WebRTC signaling was in progress.
     if (attempt !== avaAttemptId || activeAvaClient !== client) {
