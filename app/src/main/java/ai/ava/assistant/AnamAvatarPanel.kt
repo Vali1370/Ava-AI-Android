@@ -114,7 +114,7 @@ fun AnamAvatarPanel(activity: ComponentActivity) {
                             @JavascriptInterface
                             fun reportStatus(message: String, state: String) {
                                 activity.runOnUiThread {
-                                    status = message.take(180)
+                                    status = message.take(320)
                                     when (state) {
                                         "connected" -> {
                                             isConnecting = false
@@ -259,9 +259,9 @@ private val AVATAR_HTML = """
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 html,body{margin:0;width:100%;height:100%;background:#101321;color:#fff;font-family:sans-serif;overflow:hidden}
-main{height:100%;width:100%;box-sizing:border-box;display:flex;align-items:stretch;justify-content:stretch;padding:2px}
-#avatar-video{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:contain;background:#080a12;border-radius:14px}
-#state{position:absolute;left:8px;right:8px;bottom:8px;font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;overflow-wrap:anywhere;pointer-events:none;text-shadow:0 1px 3px #000}
+main{position:relative;height:100%;width:100%;box-sizing:border-box;display:block;overflow:hidden;padding:2px;isolation:isolate}
+#avatar-video{position:absolute;inset:2px;display:block;width:calc(100% - 4px);height:calc(100% - 4px);min-width:0;min-height:0;object-fit:contain;background:#080a12;border:0;border-radius:14px;opacity:1;visibility:visible;z-index:1;transform:translateZ(0);backface-visibility:hidden}
+#state{position:absolute;left:8px;right:8px;bottom:8px;z-index:2;font-size:12px;line-height:1.4;color:#b7a1ff;text-align:center;padding:3px;overflow-wrap:anywhere;pointer-events:none;text-shadow:0 1px 3px #000}
 </style>
 </head>
 <body>
@@ -316,6 +316,10 @@ let avaStartPromise = null;
 let avaStopPromise = null;
 let avaPeerConnection = null;
 let avaDiagnosticsTimer = null;
+let avaPresentedFrames = 0;
+let avaLastFrameMediaTime = -1;
+let avaFrameCallbackActive = false;
+let avaPixelSample = 'not-sampled';
 
 // Observe the SDK-created peer connection without replacing its media streams.
 function installAvaPeerDiagnostics() {
@@ -332,6 +336,36 @@ function installAvaPeerDiagnostics() {
 
 function startAvaDiagnostics() {
   if (avaDiagnosticsTimer) clearInterval(avaDiagnosticsTimer);
+  avaPresentedFrames = 0;
+  avaLastFrameMediaTime = -1;
+  avaPixelSample = 'not-sampled';
+  if (!avaFrameCallbackActive && typeof video.requestVideoFrameCallback === 'function') {
+    avaFrameCallbackActive = true;
+    const observeFrame = function(_now, metadata) {
+      avaPresentedFrames += 1;
+      avaLastFrameMediaTime = metadata && typeof metadata.mediaTime === 'number'
+        ? metadata.mediaTime : avaLastFrameMediaTime;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 16;
+        canvas.height = 16;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (ctx && video.videoWidth > 0 && video.videoHeight > 0) {
+          ctx.drawImage(video, 0, 0, 16, 16);
+          const pixels = ctx.getImageData(0, 0, 16, 16).data;
+          let total = 0;
+          for (let i = 0; i < pixels.length; i += 4) total += pixels[i] + pixels[i + 1] + pixels[i + 2];
+          avaPixelSample = 'rgb-mean=' + Math.round(total / (16 * 16 * 3));
+        }
+      } catch (error) {
+        avaPixelSample = 'sample-error=' + (error && error.name ? error.name : 'unknown');
+      }
+      if (avaFrameCallbackActive && typeof video.requestVideoFrameCallback === 'function') {
+        video.requestVideoFrameCallback(observeFrame);
+      }
+    };
+    video.requestVideoFrameCallback(observeFrame);
+  }
   let ticks = 0;
   avaDiagnosticsTimer = setInterval(async function() {
     ticks += 1;
@@ -384,7 +418,7 @@ function startAvaDiagnostics() {
         inboundAudio.lost + 'lost'
       : 'audio-rtp=none';
     setStatus('عیب‌یابی WebRTC: ' + pcInfo + '؛ ' + trackInfo + '؛ ' +
-      videoInfo + '؛ ' + videoStats + '؛ ' + audioStats,
+      videoInfo + '؛ ' + videoStats + '؛ ' + audioStats + '؛ presented=' + avaPresentedFrames + '؛ ' + avaPixelSample,
       inboundVideo && inboundVideo.decoded > 0 ? 'connected' : 'connecting');
     if (ticks >= 12 && avaDiagnosticsTimer) {
       clearInterval(avaDiagnosticsTimer);
@@ -396,6 +430,7 @@ function startAvaDiagnostics() {
 function stopAvaDiagnostics() {
   if (avaDiagnosticsTimer) clearInterval(avaDiagnosticsTimer);
   avaDiagnosticsTimer = null;
+  avaFrameCallbackActive = false;
 }
 
 window.startAvaAnam = async function(token) {
