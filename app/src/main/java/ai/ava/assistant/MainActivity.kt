@@ -50,10 +50,17 @@ private fun AvaHome(activity: ComponentActivity) {
     var memoryStatus by remember { mutableStateOf("برای دیدن حافظه شخصی، ابتدا وارد حساب Google شو.") }
     var loadingMemories by remember { mutableStateOf(false) }
     var savingMemory by remember { mutableStateOf(false) }
+    var chatMode by remember {
+        mutableStateOf(
+            if (activity.getSharedPreferences("ava_settings", MODE_PRIVATE)
+                    .getBoolean("local_mode", false)) ChatMode.LOCAL else ChatMode.ONLINE
+        )
+    }
     val scope = rememberCoroutineScope()
     val bg = Brush.verticalGradient(listOf(Color(0xFF17152B), Color(0xFF0B0D16), Color(0xFF101A22)))
 
     fun loadMemories() {
+        if (chatMode == ChatMode.LOCAL) return
         scope.launch {
             loadingMemories = true
             try {
@@ -67,7 +74,12 @@ private fun AvaHome(activity: ComponentActivity) {
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(chatMode) {
+        if (chatMode == ChatMode.LOCAL) {
+            authStatus = "حالت آفلاین فعال است؛ هیچ درخواست ورود یا چت به سرور ارسال نمی‌شود."
+            memoryStatus = "حافظه آنلاین در حالت آفلاین غیرفعال است."
+            return@LaunchedEffect
+        }
         val existingUser = FirebaseAuth.getInstance().currentUser
         if (existingUser == null) {
             authStatus = "برای ورود امن، حساب Google را متصل کن."
@@ -102,7 +114,7 @@ private fun AvaHome(activity: ComponentActivity) {
                         Text("Ava AI", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                         Text("دستیار هوشمند فارسی", color = Color(0xFFAAAFC5), fontSize = 12.sp)
                     }
-                    Text("آنلاین", color = Color(0xFF79D9D0), fontSize = 12.sp)
+                    Text(if (chatMode == ChatMode.LOCAL) "آفلاین" else "آنلاین", color = if (chatMode == ChatMode.LOCAL) Color(0xFF79D9D0) else Color(0xFF79D9D0), fontSize = 12.sp)
                 }
                 Box(
                     Modifier.size(142.dp).background(
@@ -119,6 +131,24 @@ private fun AvaHome(activity: ComponentActivity) {
                     Modifier.padding(top = 10.dp, bottom = 20.dp),
                     color = Color(0xFFB6B9CA), textAlign = TextAlign.Center, lineHeight = 24.sp
                 )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            chatMode = ChatMode.LOCAL
+                            activity.getSharedPreferences("ava_settings", MODE_PRIVATE).edit().putBoolean("local_mode", true).apply()
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = if (chatMode == ChatMode.LOCAL) Color(0xFF496C68) else Color(0xFF34304C))
+                    ) { Text("حالت آفلاین") }
+                    OutlinedButton(
+                        onClick = {
+                            chatMode = ChatMode.ONLINE
+                            activity.getSharedPreferences("ava_settings", MODE_PRIVATE).edit().putBoolean("local_mode", false).apply()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("حالت آنلاین") }
+                }
+                if (chatMode == ChatMode.ONLINE) {
                 Button(
                     onClick = {
                         scope.launch {
@@ -217,7 +247,8 @@ private fun AvaHome(activity: ComponentActivity) {
                 }
 
                 AnamAvatarPanel(activity)
-                ChatPanel()
+                }
+                ChatPanel(chatMode)
                 Text("گفت‌وگوی متنی آزمایشی — امکانات صوتی و تصویری در مراحل بعدی", Modifier.padding(top = 10.dp, bottom = 12.dp), color = Color(0xFF777D93), fontSize = 10.sp, textAlign = TextAlign.Center)
             }
         }
@@ -226,7 +257,7 @@ private fun AvaHome(activity: ComponentActivity) {
 
 
 @Composable
-private fun ChatPanel() {
+private fun ChatPanel(mode: ChatMode) {
     data class ChatLine(val fromUser: Boolean, val text: String)
     val messages = remember { mutableStateListOf<ChatLine>() }
     var draft by remember { mutableStateOf("") }
@@ -234,6 +265,9 @@ private fun ChatPanel() {
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("پیام خود را بنویس و برای آوا بفرست.") }
     val scope = rememberCoroutineScope()
+    val engine: ChatEngine = remember(mode) {
+        if (mode == ChatMode.LOCAL) LocalChatEngine else OnlineChatEngine
+    }
 
     Card(
         Modifier.fillMaxWidth().padding(top = 18.dp),
@@ -241,7 +275,7 @@ private fun ChatPanel() {
         shape = RoundedCornerShape(20.dp)
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Text("گفت‌وگو با آوا", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(if (mode == ChatMode.LOCAL) "گفت‌وگوی آفلاین با آوا" else "گفت‌وگوی آنلاین با آوا", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Column(
                 Modifier.fillMaxWidth().heightIn(min = 90.dp, max = 360.dp)
                     .verticalScroll(rememberScrollState()).padding(top = 12.dp),
@@ -286,7 +320,7 @@ private fun ChatPanel() {
                             sending = true
                             status = "آوا در حال پاسخ دادن است…"
                             try {
-                                val response = AvaApi.sendChat(message, conversationId)
+                                val response = engine.send(message, conversationId)
                                 conversationId = response.conversationId
                                 messages.add(ChatLine(false, response.reply))
                                 status = "پاسخ دریافت شد."
