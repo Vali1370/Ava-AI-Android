@@ -52,7 +52,7 @@ private fun AvaHome(activity: ComponentActivity) {
     var savingMemory by remember { mutableStateOf(false) }
     var chatMode by remember {
         mutableStateOf(
-            if (activity.getSharedPreferences("ava_settings", MODE_PRIVATE)
+            if (activity.getSharedPreferences("ava_settings", android.content.Context.MODE_PRIVATE)
                     .getBoolean("local_mode", false)) ChatMode.LOCAL else ChatMode.ONLINE
         )
     }
@@ -135,7 +135,7 @@ private fun AvaHome(activity: ComponentActivity) {
                     Button(
                         onClick = {
                             chatMode = ChatMode.LOCAL
-                            activity.getSharedPreferences("ava_settings", MODE_PRIVATE).edit().putBoolean("local_mode", true).apply()
+                            activity.getSharedPreferences("ava_settings", android.content.Context.MODE_PRIVATE).edit().putBoolean("local_mode", true).apply()
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(containerColor = if (chatMode == ChatMode.LOCAL) Color(0xFF496C68) else Color(0xFF34304C))
@@ -143,7 +143,7 @@ private fun AvaHome(activity: ComponentActivity) {
                     OutlinedButton(
                         onClick = {
                             chatMode = ChatMode.ONLINE
-                            activity.getSharedPreferences("ava_settings", MODE_PRIVATE).edit().putBoolean("local_mode", false).apply()
+                            activity.getSharedPreferences("ava_settings", android.content.Context.MODE_PRIVATE).edit().putBoolean("local_mode", false).apply()
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("حالت آنلاین") }
