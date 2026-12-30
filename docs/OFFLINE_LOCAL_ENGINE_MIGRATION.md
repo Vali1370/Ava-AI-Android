@@ -31,7 +31,8 @@ Target device for the first performance pass: Poco F4, Snapdragon 870, 6 GB RAM,
 - [ ] Integrate Persian ASR and test noisy/quiet speech.
 - [ ] Integrate Persian TTS and verify audio output, interruption, and voice selection.
 - [x] Add the first verified Qwen3-1.7B Q4_K_M model-download/store primitive with SHA-256 validation and app-private storage (UI wiring and device testing remain).
-- [ ] Add download progress/cancel UI, storage-space checks, resume support, and airplane-mode tests.
+- [x] Add an in-app model manager panel in Local mode with download progress and a free-space preflight check.
+- [ ] Add download cancellation/resume support and airplane-mode tests.
 - [ ] Make cloud sign-in and backend optional, not startup requirements.
 
 ## Acceptance criteria
@@ -52,8 +53,9 @@ Do not copy third-party model weights or source into this repository until the e
 - The working branch now has a persisted Local / Online selector.
 - Local mode hides cloud-only sign-in, backend health, remote memory, and Anam controls. Its chat path uses `LocalChatEngine`, which currently reports that no local model is installed and performs no network fallback.
 - Online mode continues to use the existing Firebase/backend chat path through `OnlineChatEngine`.
-- `LocalModelStore` now defines the Qwen3-1.7B Q4_K_M GGUF asset, downloads it to app-private storage, validates its SHA-256, and only promotes the temporary file after validation. It is not yet wired to a screen, and it does not execute inference.
+- `LocalModelStore` defines the Qwen3-1.7B Q4_K_M GGUF asset, downloads it to app-private storage, validates its SHA-256, and only promotes the temporary file after validation. The checksum and 1.28 GB size were checked against the Hugging Face file page.
+- `LocalModelManagerPanel` is now shown in Local mode. It displays download progress, checks free storage before downloading, and clearly distinguishes a downloaded model from a working inference engine.
 - llama.cpp, Persian ASR, Persian TTS, and local conversation persistence are still not integrated.
-- No GitHub Actions run was returned for the latest commit, so build status is unconfirmed. The project has not yet been built or tested on a device.
+- No GitHub Actions run was returned for the latest UI integration commit, so its build status is unconfirmed. The project has not yet been tested on a physical device.
 
 This is an incremental migration, not proof that offline inference is already working. Each engine integration must be committed and tested separately.
