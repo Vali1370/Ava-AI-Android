@@ -24,8 +24,8 @@ Target device for the first performance pass: Poco F4, Snapdragon 870, 6 GB RAM,
 
 ## First implementation sequence
 
-- [ ] Add an explicit Local / Online mode setting. Local mode must never call the remote chat API.
-- [ ] Introduce a chat-engine interface and a local-engine placeholder with honest unavailable status.
+- [x] Add a persisted Local / Online mode setting. Local mode skips Firebase session checks, online memory, server health, and Anam UI; it never calls the remote chat API.
+- [x] Introduce a chat-engine interface and a local-engine placeholder with honest unavailable status. The local engine deliberately reports that its model is not installed; it does not fall back to the online engine.
 - [ ] Add local conversation persistence.
 - [ ] Integrate llama.cpp and run a text-only smoke test on Poco F4.
 - [ ] Integrate Persian ASR and test noisy/quiet speech.
@@ -46,6 +46,11 @@ Target device for the first performance pass: Poco F4, Snapdragon 870, 6 GB RAM,
 
 Do not copy third-party model weights or source into this repository until the exact license and redistribution terms have been checked. In particular, review the licenses for the selected ASR and TTS model weights separately from their runtime libraries. Keep attribution and license notices with any redistributed assets.
 
-## Important status note
+## Current implementation status (2026-12-31)
 
-This document is an implementation plan, not proof that offline inference is already working. The current app still contains cloud-oriented Firebase and backend code. Each migration step must be committed and tested separately.
+- The working branch now has a persisted Local / Online selector.
+- Local mode hides cloud-only sign-in, backend health, remote memory, and Anam controls. Its chat path uses `LocalChatEngine`, which currently reports that no local model is installed and performs no network fallback.
+- Online mode continues to use the existing Firebase/backend chat path through `OnlineChatEngine`.
+- The actual local LLM, ASR, TTS, model downloads, and local conversation database are not integrated yet. The Android Actions build was triggered for the latest commit and must finish successfully before build compatibility can be confirmed.
+
+This is an incremental migration, not proof that offline inference is already working. Each engine integration must be committed and tested separately.
