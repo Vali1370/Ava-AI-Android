@@ -46,7 +46,12 @@ Java_ai_ava_assistant_LocalLlamaNative_nativeLoad(JNIEnv *env, jclass, jstring j
         return JNI_FALSE;
     }
     g_sampler = llama_sampler_init_greedy();
-    return g_sampler ? JNI_TRUE : JNI_FALSE;
+    if (!g_sampler) {
+        AVA_LOGE("Could not create sampler");
+        release_model();
+        return JNI_FALSE;
+    }
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
