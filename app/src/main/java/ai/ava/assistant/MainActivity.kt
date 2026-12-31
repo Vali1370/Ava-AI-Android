@@ -353,6 +353,7 @@ private fun ChatPanel(mode: ChatMode) {
                 LocalSpeechPanel(onTranscript = { recognized ->
                     draft = if (draft.isBlank()) recognized else "${draft.trim()} $recognized"
                 })
+                LocalSpeechOutputPanel()
             }
             OutlinedTextField(
                 value = draft,
