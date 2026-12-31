@@ -12,8 +12,7 @@ import java.security.MessageDigest
 /**
  * Downloads and verifies the first local chat model.
  *
- * This class only manages model files. It does not claim that inference is available;
- * llama.cpp must be integrated before LocalChatEngine can generate replies.
+ * Model files are stored privately and verified before they are used by LocalChatEngine.
  */
 object LocalModelStore {
     const val MODEL_ID = "qwen3-1.7b-q4_k_m"
@@ -78,6 +77,8 @@ object LocalModelStore {
             val totalBytes = connection.contentLengthLong
             val digest = MessageDigest.getInstance("SHA-256")
             var downloadedBytes = 0L
+            var lastReportedBytes = 0L
+            val progressIntervalBytes = 1024L * 1024L
 
             connection.inputStream.buffered().use { input ->
                 FileOutputStream(temporary).buffered().use { output ->
@@ -88,9 +89,14 @@ object LocalModelStore {
                         output.write(buffer, 0, count)
                         digest.update(buffer, 0, count)
                         downloadedBytes += count
-                        // UI callbacks may update Compose state; always invoke them on Main.
-                        withContext(Dispatchers.Main.immediate) {
-                            onProgress(downloadedBytes, totalBytes)
+                        // Throttle UI updates to avoid a main-thread context switch per 8 KB chunk.
+                        if (downloadedBytes - lastReportedBytes >= progressIntervalBytes ||
+                            (totalBytes > 0L && downloadedBytes == totalBytes)
+                        ) {
+                            lastReportedBytes = downloadedBytes
+                            withContext(Dispatchers.Main.immediate) {
+                                onProgress(downloadedBytes, totalBytes)
+                            }
                         }
                     }
                     output.flush()
