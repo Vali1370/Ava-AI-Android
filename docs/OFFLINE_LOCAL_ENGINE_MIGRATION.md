@@ -61,7 +61,8 @@ Do not copy third-party model weights or source into this repository until the e
 - The first native CI attempt compiled the C++ library successfully, then exposed a Kotlin coroutine compile error because a suspend checksum operation ran inside a synchronized block. The checksum validation was moved outside that critical section.
 - CI run `52930669465` completed successfully for commit `823075f457a0100fbdc5f92ac2e3b18a195551e2`, and produced debug artifact `ava-ai-debug-apk` (artifact ID `18315582913`). This confirms Android compilation and packaging of the JNI integration, but does not prove on-device inference works.
 - Subsequent download-progress and resume improvements are committed on the same development branch and still require a fresh CI run.
-- Private SQLite conversation history is now implemented for Local mode; it stores successful user/assistant exchanges and restores the latest conversation context after app restart.
-- Persian ASR, Persian TTS, download cancellation, airplane-mode tests, CI for the newest persistence/download commits, and physical-device benchmarking remain outstanding.
+- Private SQLite conversation history is implemented for Local mode; it stores successful user/assistant exchanges and restores the latest conversation context after app restart. Sending is held until restoration completes.
+- The upstream sherpa-onnx Android binding and official sample have been reviewed for the next ASR phase. Shenava Rizeh v1.6 offers a Persian/English offline Zipformer transducer; its model weights are GPL-3.0-or-later, so redistribution/licensing must be resolved before packaging or release.
+- Persian ASR runtime/model download and microphone UI, Persian TTS, download cancellation, airplane-mode tests, CI for the newest persistence/download commits, and physical-device benchmarking remain outstanding.
 
 The JNI bridge is an initial integration, not yet a verified release. Do not advertise offline chat as production-ready until CI passes for the latest code and the model loads and generates Persian text on the target device.
