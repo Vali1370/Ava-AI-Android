@@ -16,6 +16,7 @@ Ava AI is an Android-first Persian conversational assistant foundation.
 - Local chat uses a bundled JNI bridge to llama.cpp and a downloadable Qwen3 1.7B GGUF model; local mode does not fall back to the network.
 - Local conversation history is stored in app-private SQLite and restored when returning to local mode.
 - Persian push-to-talk ASR is integrated with sherpa-onnx and the Apache-2.0 Shenava Rizeh v1.0 model. The model and tokens are downloaded once into app-private storage and validated before use; speech recognition then runs on-device. The current UI captures up to six seconds per press (not continuous streaming).
+- Offline Persian speech output is integrated using sherpa-onnx VITS and the Piper phonemizer with the male Gyro voice (MIT model). Its pinned ONNX model and tokens are downloaded once and validated; text is phonemized and synthesized locally, then played through Android AudioTrack. A female Persian voice is not included yet.
 - Before ASR inference, the app releases the native LLM to reduce peak RAM use; the text conversation history remains available and the LLM can reload on the next local chat message.
 
 **Not live yet:** Anam avatar streaming, microphone/video calls, document ingestion, web search and action tools. The text-chat backend is implemented, but it only works after backend deployment and provider configuration.
