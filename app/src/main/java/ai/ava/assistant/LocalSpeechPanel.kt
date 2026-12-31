@@ -51,6 +51,12 @@ fun LocalSpeechPanel(onTranscript: (String) -> Unit) {
             status = "در حال ضبط صدا؛ تا ۶ ثانیه صحبت کن…"
             try {
                 val samples = withContext(Dispatchers.IO) { captureSpeech() }
+                status = "برای آزادشدن حافظه، موتور زبانی موقتاً بسته می‌شود…"
+                // Keep the conversation text in memory/SQLite, but release the large native LLM
+                // before loading the ASR model on memory-constrained phones.
+                withContext(Dispatchers.IO) {
+                    LocalChatEngine.release()
+                }
                 status = "صدا ضبط شد؛ تشخیص فارسی به‌صورت آفلاین در حال انجام است…"
                 val transcript = LocalSpeechRecognizer.transcribe(context, samples)
                 if (transcript.isBlank()) {
