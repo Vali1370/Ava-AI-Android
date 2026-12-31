@@ -20,6 +20,16 @@ object LocalSpeechSynthesizer {
     suspend fun speak(context: Context, text: String) = withContext(Dispatchers.IO) {
         require(text.isNotBlank()) { "متنی برای خواندن وجود ندارد." }
         require(text.length <= 700) { "برای خواندن صوتی، متن را به ۷۰۰ نویسه یا کمتر محدود کن." }
+        val selectedVoice = context.getSharedPreferences("ava_tts_preferences", Context.MODE_PRIVATE)
+            .getString("voice", "gyro") ?: "gyro"
+        if (selectedVoice == "parisa" || selectedVoice == "mana") {
+            val voiceId = if (selectedVoice == "mana") 2L else 0L
+            check(TinyAvaFemaleModelStore.isInstalled(context)) {
+                "مدل صدای زنانه دانلود نشده است؛ از پنل خروجی صوتی آن را دریافت کن."
+            }
+            TinyAvaFemaleSpeechSynthesizer.speak(context, text, voiceId)
+            return@withContext
+        }
         check(LocalTtsModelStore.isInstalledAndValid(context)) {
             "مدل صدای فارسی هنوز نصب نشده یا اعتبار آن تأیید نمی‌شود."
         }
