@@ -38,7 +38,8 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.1"
+        versionName = "0.1.2"
+        ndk { abiFilters += "arm64-v8a" }
         buildConfigField("String", "AVA_API_BASE_URL", "\"$avaApiBaseUrl\"")
     }
     buildTypes {
@@ -46,6 +47,13 @@ android {
             if (hasAvaSigning) signingConfig = signingConfigs.getByName("avaUpload")
         }
     }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+    ndkVersion = "27.2.12479018"
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
