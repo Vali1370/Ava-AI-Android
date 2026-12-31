@@ -47,8 +47,8 @@ object TinyAvaFemaleSpeechSynthesizer {
             val encoderSession = encoder!!
             val decoderSession = decoder!!
             val ttsSession = tts!!
-            val sentences = text.replace("\\r", " ").replace("\\n", " ")
-                .split(Regex("(?<=[.!؟?…])\\\\s+"))
+            val sentences = text.replace("\r", " ").replace("\n", " ")
+                .split(Regex("(?<=[.!؟?…])\\s+"))
                 .filter { it.isNotBlank() }
             for (sentence in sentences) {
                 val audio = synthesizeSentence(env, encoderSession, decoderSession, ttsSession, sentence.trim(), voiceId)
