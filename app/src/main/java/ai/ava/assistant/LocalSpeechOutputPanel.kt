@@ -54,9 +54,12 @@ fun LocalSpeechOutputPanel() {
     }
 
     LaunchedEffect(Unit) {
-        maleInstalled = LocalTtsModelStore.isInstalledAndValid(context)
-        femaleInstalled = TinyAvaFemaleModelStore.isInstalled(context)
-        status = if (selectedInstalled) "مدل صدای انتخاب‌شده آماده است." else "برای صدای انتخاب‌شده، مدل را یک‌بار دانلود کن."
+        val hasMale = LocalTtsModelStore.isInstalledAndValid(context)
+        val hasFemale = TinyAvaFemaleModelStore.isInstalled(context)
+        maleInstalled = hasMale
+        femaleInstalled = hasFemale
+        val chosenIsInstalled = if (selectedVoice == "gyro") hasMale else hasFemale
+        status = if (chosenIsInstalled) "مدل صدای انتخاب‌شده آماده است." else "برای صدای انتخاب‌شده، مدل را یک‌بار دانلود کن."
     }
 
     Card(
