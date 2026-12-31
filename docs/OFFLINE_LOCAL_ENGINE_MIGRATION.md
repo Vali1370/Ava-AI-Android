@@ -28,12 +28,13 @@ Target device for the first performance pass: Poco F4, Snapdragon 870, 6 GB RAM,
 - [x] Introduce a chat-engine interface and a local-engine placeholder with honest unavailable status. The local engine deliberately reports that its model is not installed; it does not fall back to the online engine.
 - [ ] Add durable local conversation persistence (the current native adapter keeps a short in-memory context only).
 - [x] Add a pinned llama.cpp CMake/NDK build and JNI bridge for model loading and text generation.
-- [ ] Confirm the native build in CI, then run a text-only smoke test on the physical phone.
+- [x] Confirm the native Android build in CI; physical-phone text inference smoke test is still pending.
 - [ ] Integrate Persian ASR and test noisy/quiet speech.
 - [ ] Integrate Persian TTS and verify audio output, interruption, and voice selection.
 - [x] Add the first Qwen3-1.7B Q4_K_M model-download/store primitive with SHA-256 validation and app-private storage.
 - [x] Add an in-app model manager panel in Local mode with download progress and a free-space preflight check.
-- [ ] Add download cancellation/resume support and airplane-mode tests.
+- [x] Add HTTP Range-based resume for interrupted model downloads and preserve valid partial files.
+- [ ] Add download cancellation and airplane-mode tests.
 - [ ] Make cloud sign-in and backend optional, not startup requirements.
 
 ## Acceptance criteria
@@ -53,12 +54,13 @@ Do not copy third-party model weights or source into this repository until the e
 
 - The working branch is `offline-local-engine`; `main` remains untouched.
 - Local / Online mode is persisted. Local mode skips Firebase session checks, online memory, server health, and Anam UI. It never silently falls back to the online chat API.
-- `LocalModelStore` downloads the Qwen3-1.7B Q4_K_M GGUF to app-private storage and verifies SHA-256 before promoting the temporary file.
+- `LocalModelStore` downloads the Qwen3-1.7B Q4_K_M GGUF to app-private storage, resumes interrupted transfers with HTTP Range when supported, throttles progress callbacks on the main thread, and verifies SHA-256 before promoting the temporary file.
 - `LocalModelManagerPanel` is shown in Local mode with download progress and a free-space preflight check.
 - The app now has a pinned upstream llama.cpp source revision, an Android CMake configuration, a JNI bridge, and a Kotlin adapter. The adapter formats Qwen3 chat prompts and retains up to six recent exchanges in process memory.
 - The initial native configuration targets `arm64-v8a`, uses a 2048-token context and a conservative four-thread setting. These are starting values, not measured optimal settings.
-- The first native CI attempt compiled the C++ library successfully, then exposed a Kotlin coroutine compile error because a suspend checksum operation ran inside a synchronized block. The checksum validation was moved outside that critical section; a fresh CI run is required to confirm the fix.
-- CI builds were triggered for the native integration commits. The run for commit `9e1a5af6fc1141330d372afc087eaed81b748f46` is being checked; a successful earlier UI-only APK is not evidence that the native engine works.
+- The first native CI attempt compiled the C++ library successfully, then exposed a Kotlin coroutine compile error because a suspend checksum operation ran inside a synchronized block. The checksum validation was moved outside that critical section.
+- CI run `52930669465` completed successfully for commit `823075f457a0100fbdc5f92ac2e3b18a195551e2`, and produced debug artifact `ava-ai-debug-apk` (artifact ID `18315582913`). This confirms Android compilation and packaging of the JNI integration, but does not prove on-device inference works.
+- Subsequent download-progress and resume improvements are committed on the same development branch and still require a fresh CI run.
 - Durable Room history, Persian ASR, Persian TTS, cancellation/resume, airplane-mode tests, and physical-device benchmarking remain outstanding.
 
 The JNI bridge is an initial integration, not yet a verified release. Do not advertise offline chat as production-ready until CI passes for the latest code and the model loads and generates Persian text on the target device.
