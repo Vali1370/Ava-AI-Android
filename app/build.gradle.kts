@@ -88,8 +88,11 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
+    // Keep ONNX Runtime's Android AAR first: sherpa-onnx also packages
+    // libonnxruntime.so, and pickFirst must select the full matching runtime
+    // required by onnxruntime4j_jni (OrtGetApiBase).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
