@@ -268,6 +268,7 @@ private fun ChatPanel(mode: ChatMode) {
     var draft by remember { mutableStateOf("") }
     var conversationId by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var speakingMessageIndex by remember { mutableIntStateOf(-1) }
     var historyReady by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("پیام خود را بنویس و برای آوا بفرست.") }
     val scope = rememberCoroutineScope()
@@ -332,19 +333,48 @@ private fun ChatPanel(mode: ChatMode) {
                 if (messages.isEmpty()) {
                     Text("سلام! هر سؤالی داری اینجا بپرس.", color = Color(0xFFAAAFC5), fontSize = 13.sp)
                 }
-                messages.forEach { line ->
+                messages.forEachIndexed { index, line ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromUser) Arrangement.Start else Arrangement.End) {
-                        Surface(
-                            color = if (line.fromUser) Color(0xFF34304C) else Color(0xFF203B3B),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-                            Text(
-                                line.text,
-                                Modifier.widthIn(max = 280.dp).padding(12.dp),
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                lineHeight = 21.sp
-                            )
+                        Column(horizontalAlignment = if (line.fromUser) Alignment.Start else Alignment.End) {
+                            Surface(
+                                color = if (line.fromUser) Color(0xFF34304C) else Color(0xFF203B3B),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(
+                                    line.text,
+                                    Modifier.widthIn(max = 280.dp).padding(12.dp),
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    lineHeight = 21.sp
+                                )
+                            }
+                            if (mode == ChatMode.LOCAL && !line.fromUser && !line.text.startsWith("خطا:")) {
+                                TextButton(
+                                    onClick = {
+                                        if (speakingMessageIndex == -1) {
+                                            speakingMessageIndex = index
+                                            scope.launch {
+                                                status = "آوا در حال خواندن پاسخ است…"
+                                                try {
+                                                    LocalSpeechSynthesizer.speak(appContext, line.text)
+                                                    status = "خواندن پاسخ تمام شد."
+                                                } catch (error: Exception) {
+                                                    status = error.localizedMessage ?: "پخش پاسخ صوتی ناموفق بود."
+                                                } finally {
+                                                    speakingMessageIndex = -1
+                                                }
+                                            }
+                                        }
+                                    },
+                                    enabled = speakingMessageIndex == -1,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        if (speakingMessageIndex == index) "در حال خواندن…" else "🔊 بلندخوانی پاسخ",
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }
