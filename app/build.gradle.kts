@@ -83,5 +83,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
