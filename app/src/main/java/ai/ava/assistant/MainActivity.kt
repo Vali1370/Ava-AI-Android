@@ -18,7 +18,9 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.tasks.await
 import com.google.firebase.auth.FirebaseAuth
 import androidx.compose.ui.Alignment
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -267,6 +270,41 @@ private fun ChatPanel(mode: ChatMode) {
     var sending by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("پیام خود را بنویس و برای آوا بفرست.") }
     val scope = rememberCoroutineScope()
+    val appContext = LocalContext.current.applicationContext
+
+    LaunchedEffect(mode) {
+        if (mode == ChatMode.LOCAL) {
+            val restored = withContext(Dispatchers.IO) {
+                val store = LocalConversationStore.get(appContext)
+                val latestId = store.latestConversationId()
+                latestId?.let { it to store.readConversation(it) }
+            }
+            messages.clear()
+            conversationId = restored?.first
+            val storedMessages = restored?.second.orEmpty()
+            storedMessages.forEach { item ->
+                messages.add(ChatLine(item.role == "user", item.content))
+            }
+            val exchanges = storedMessages.chunked(2).mapNotNull { pair ->
+                if (pair.size == 2 && pair[0].role == "user" && pair[1].role == "assistant") {
+                    pair[0].content to pair[1].content
+                } else null
+            }
+            if (!restored?.first.isNullOrBlank()) {
+                LocalChatEngine.restoreConversation(restored!!.first, exchanges)
+            }
+            status = if (storedMessages.isEmpty()) {
+                "گفت‌وگوی آفلاین روی همین دستگاه ذخیره می‌شود."
+            } else {
+                "آخرین گفت‌وگوی آفلاین بازیابی شد."
+            }
+        } else {
+            messages.clear()
+            conversationId = null
+            status = "گفت‌وگوی آنلاین آماده است."
+        }
+    }
+
     val engine: ChatEngine = remember(mode) {
         if (mode == ChatMode.LOCAL) LocalChatEngine else OnlineChatEngine
     }
@@ -323,9 +361,22 @@ private fun ChatPanel(mode: ChatMode) {
                             status = "آوا در حال پاسخ دادن است…"
                             try {
                                 val response = engine.send(message, conversationId)
+                                if (mode == ChatMode.LOCAL) {
+                                    withContext(Dispatchers.IO) {
+                                        LocalConversationStore.get(appContext).saveExchange(
+                                            response.conversationId,
+                                            message,
+                                            response.reply
+                                        )
+                                    }
+                                }
                                 conversationId = response.conversationId
                                 messages.add(ChatLine(false, response.reply))
-                                status = "پاسخ دریافت شد."
+                                status = if (mode == ChatMode.LOCAL) {
+                                    "پاسخ دریافت شد و مکالمه روی دستگاه ذخیره شد."
+                                } else {
+                                    "پاسخ دریافت شد."
+                                }
                             } catch (error: Exception) {
                                 status = error.localizedMessage ?: "ارسال پیام ناموفق بود."
                                 messages.add(ChatLine(false, "خطا: $status"))
