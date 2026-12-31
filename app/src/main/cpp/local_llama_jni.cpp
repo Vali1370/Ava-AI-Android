@@ -25,7 +25,6 @@ Java_ai_ava_assistant_LocalLlamaNative_nativeLoad(JNIEnv *env, jclass, jstring j
 
     llama_backend_init();
     llama_model_params model_params = llama_model_default_params();
-    model_params.use_mmap = true;
     g_model = llama_model_load_from_file(path, model_params);
     env->ReleaseStringUTFChars(jpath, path);
     if (!g_model) {
