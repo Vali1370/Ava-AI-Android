@@ -38,6 +38,7 @@ object LocalChatEngine : ChatEngine {
     @Volatile
     private var loadedModelPath: String? = null
     private val nativeLock = Any()
+    private val conversations = mutableMapOf<String, MutableList<Pair<String, String>>>()
 
     override suspend fun send(message: String, conversationId: String?): AvaChatReply =
         withContext(Dispatchers.IO) {
@@ -60,14 +61,22 @@ object LocalChatEngine : ChatEngine {
                         loadedModelPath = modelFile.absolutePath
                     }
 
+                    val activeConversationId = conversationId?.takeIf { it.isNotBlank() }
+                        ?: UUID.randomUUID().toString()
+                    val history = conversations.getOrPut(activeConversationId) { mutableListOf() }
                     val prompt = buildString {
                         append("<|im_start|>system\n")
                         append("تو آوا هستی؛ دستیار فارسی‌زبان، دقیق، دوستانه و مفید. ")
                         append("پاسخ را به زبان فارسی و روشن بنویس. اگر پاسخ را نمی‌دانی، صادقانه بگو. ")
-                        append("از ساختن اطلاعات و ادعای دسترسی به اینترنت خودداری کن.")
+                        append("از ساختن اطلاعات و ادعای دسترسی به اینترنت خودداری کن. ")
+                        append("پاسخ را بدون نمایش روند استدلال داخلی ارائه کن.")
                         append("<|im_end|>\n")
+                        history.takeLast(6).forEach { (userText, assistantText) ->
+                            append("<|im_start|>user\n").append(userText).append("<|im_end|>\n")
+                            append("<|im_start|>assistant\n").append(assistantText).append("<|im_end|>\n")
+                        }
                         append("<|im_start|>user\n")
-                        append(message.trim())
+                        append(message.trim()).append(" /no_think")
                         append("<|im_end|>\n")
                         append("<|im_start|>assistant\n")
                     }
@@ -75,10 +84,9 @@ object LocalChatEngine : ChatEngine {
                     if (answer.isBlank()) {
                         throw LocalInferenceException("مدل اجرا شد اما پاسخی تولید نکرد.")
                     }
-                    AvaChatReply(
-                        conversationId = conversationId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
-                        reply = answer
-                    )
+                    history.add(message.trim() to answer)
+                    while (history.size > 6) history.removeAt(0)
+                    AvaChatReply(conversationId = activeConversationId, reply = answer)
                 } catch (error: LocalInferenceException) {
                     throw error
                 } catch (error: LinkageError) {
