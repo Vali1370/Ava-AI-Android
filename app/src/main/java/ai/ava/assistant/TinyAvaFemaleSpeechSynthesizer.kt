@@ -4,11 +4,14 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.util.Log
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import kotlin.math.abs
@@ -17,29 +20,51 @@ import kotlin.math.abs
 object TinyAvaFemaleSpeechSynthesizer {
     private const val SAMPLE_RATE = 24_000
     private const val MAX_G2P_STEPS = 256
+    private val synthesisMutex = Mutex()
 
     suspend fun speak(context: Context, text: String, voiceId: Long) = withContext(Dispatchers.IO) {
+        synthesisMutex.withLock {
         require(voiceId == 0L || voiceId == 2L) { "شناسهٔ صدای زنانه معتبر نیست." }
         require(text.isNotBlank() && text.length <= 700) { "متن باید بین ۱ تا ۷۰۰ نویسه باشد." }
         check(TinyAvaFemaleModelStore.isInstalled(context)) { "مدل صدای زنانه هنوز دانلود نشده است." }
         LocalChatEngine.release()
         val env = OrtEnvironment.getEnvironment()
         val options = OrtSession.SessionOptions().apply {
-            setIntraOpNumThreads(2); setInterOpNumThreads(1)
+            setIntraOpNumThreads(2)
+            setInterOpNumThreads(1)
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
         }
-        val dir = TinyAvaFemaleModelStore.directory(context)
-        val encoder = env.createSession(FilePath(dir, "g2p_encoder.onnx"), options)
-        val decoder = env.createSession(FilePath(dir, "g2p_decoder.onnx"), options)
-        val tts = env.createSession(FilePath(dir, "tiny-ava-v2.onnx"), options)
+        var encoder: OrtSession? = null
+        var decoder: OrtSession? = null
+        var tts: OrtSession? = null
         try {
-            val sentences = text.replace("\r", " ").replace("\n", " ").split(Regex("(?<=[.!؟?…])\\s+")).filter { it.isNotBlank() }
+            val dir = TinyAvaFemaleModelStore.directory(context)
+            // Create sessions one by one inside the cleanup scope: if a later model fails
+            // to load, earlier native sessions must still be released.
+            encoder = env.createSession(FilePath(dir, "g2p_encoder.onnx"), options)
+            decoder = env.createSession(FilePath(dir, "g2p_decoder.onnx"), options)
+            tts = env.createSession(FilePath(dir, "tiny-ava-v2.onnx"), options)
+            val encoderSession = encoder!!
+            val decoderSession = decoder!!
+            val ttsSession = tts!!
+            val sentences = text.replace("\\r", " ").replace("\\n", " ")
+                .split(Regex("(?<=[.!؟?…])\\\\s+"))
+                .filter { it.isNotBlank() }
             for (sentence in sentences) {
-                val audio = synthesizeSentence(env, encoder, decoder, tts, sentence.trim(), voiceId)
+                val audio = synthesizeSentence(env, encoderSession, decoderSession, ttsSession, sentence.trim(), voiceId)
                 if (audio.isNotEmpty()) play(audio)
             }
+        } catch (error: Exception) {
+            Log.e("AvaFemaleTTS", "Female Persian synthesis failed", error)
+            throw error
         } finally {
-            tts.close(); decoder.close(); encoder.close()
+            // ONNX sessions and SessionOptions own native memory. Close all of them,
+            // including partially-created sessions after a model-load failure.
+            runCatching { tts?.close() }
+            runCatching { decoder?.close() }
+            runCatching { encoder?.close() }
+            runCatching { options.close() }
+        }
         }
     }
 
