@@ -56,32 +56,77 @@ object LocalModelStore {
         }
 
         val temporary = File(directory, "$MODEL_FILE_NAME.part")
-        if (temporary.exists() && !temporary.delete()) {
-            throw IllegalStateException("پاک‌کردن دانلود ناقص قبلی ناموفق بود.")
+        if (temporary.length() > MODEL_SIZE_BYTES) temporary.delete()
+
+        // A complete leftover .part can be promoted after checksum verification.
+        if (temporary.isFile && temporary.length() == MODEL_SIZE_BYTES) {
+            if (sha256(temporary) == MODEL_SHA256) {
+                if (destination.exists() && !destination.delete()) {
+                    throw IllegalStateException("جایگزینی فایل مدل قبلی ناموفق بود.")
+                }
+                if (!temporary.renameTo(destination)) {
+                    throw IllegalStateException("ثبت فایل مدل دانلودشده ناموفق بود.")
+                }
+                return@withContext destination
+            }
+            temporary.delete()
         }
 
+        val existingBytes = if (temporary.isFile) temporary.length() else 0L
         val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "AvaAI-Android")
+            if (existingBytes > 0L) setRequestProperty("Range", "bytes=$existingBytes-")
         }
 
         try {
             val responseCode = connection.responseCode
-            if (responseCode !in 200..299) {
-                throw IllegalStateException("دانلود مدل ناموفق بود؛ کد HTTP: $responseCode")
+            val append: Boolean
+            val totalBytes: Long
+            when (responseCode) {
+                HttpURLConnection.HTTP_PARTIAL -> {
+                    val contentRange = connection.getHeaderField("Content-Range")
+                        ?: throw IllegalStateException("سرور محدوده ادامه دانلود را اعلام نکرد.")
+                    val match = Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(contentRange)
+                        ?: throw IllegalStateException("پاسخ ادامه دانلود از سرور معتبر نیست.")
+                    val rangeStart = match.groupValues[1].toLong()
+                    totalBytes = match.groupValues[3].toLong()
+                    if (rangeStart != existingBytes || totalBytes != MODEL_SIZE_BYTES) {
+                        throw IllegalStateException("محدوده فایل برای ادامه دانلود با مدل موردنظر مطابقت ندارد.")
+                    }
+                    append = true
+                }
+                HttpURLConnection.HTTP_OK -> {
+                    // Server ignored Range; restart cleanly instead of corrupting the file.
+                    append = false
+                    totalBytes = connection.contentLengthLong
+                    if (temporary.exists() && !temporary.delete()) {
+                        throw IllegalStateException("شروع دوباره دانلود مدل ناموفق بود.")
+                    }
+                }
+                else -> throw IllegalStateException("دانلود مدل ناموفق بود؛ کد HTTP: $responseCode")
             }
 
-            val totalBytes = connection.contentLengthLong
             val digest = MessageDigest.getInstance("SHA-256")
-            var downloadedBytes = 0L
-            var lastReportedBytes = 0L
+            var downloadedBytes = if (append) existingBytes else 0L
+            if (append) {
+                temporary.inputStream().buffered().use { input ->
+                    val hashBuffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(hashBuffer)
+                        if (count < 0) break
+                        digest.update(hashBuffer, 0, count)
+                    }
+                }
+            }
+            var lastReportedBytes = downloadedBytes
             val progressIntervalBytes = 1024L * 1024L
 
             connection.inputStream.buffered().use { input ->
-                FileOutputStream(temporary).buffered().use { output ->
+                FileOutputStream(temporary, append).buffered().use { output ->
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     while (true) {
                         val count = input.read(buffer)
@@ -89,13 +134,12 @@ object LocalModelStore {
                         output.write(buffer, 0, count)
                         digest.update(buffer, 0, count)
                         downloadedBytes += count
-                        // Throttle UI updates to avoid a main-thread context switch per 8 KB chunk.
                         if (downloadedBytes - lastReportedBytes >= progressIntervalBytes ||
-                            (totalBytes > 0L && downloadedBytes == totalBytes)
+                            downloadedBytes == MODEL_SIZE_BYTES
                         ) {
                             lastReportedBytes = downloadedBytes
                             withContext(Dispatchers.Main.immediate) {
-                                onProgress(downloadedBytes, totalBytes)
+                                onProgress(downloadedBytes, MODEL_SIZE_BYTES)
                             }
                         }
                     }
@@ -103,8 +147,13 @@ object LocalModelStore {
                 }
             }
 
+            if (downloadedBytes != MODEL_SIZE_BYTES || temporary.length() != MODEL_SIZE_BYTES) {
+                throw IllegalStateException("دانلود کامل نشد؛ می‌توانی دوباره تلاش کنی تا از ادامه فایل استفاده شود.")
+            }
+
             val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
             if (!actualHash.equals(MODEL_SHA256, ignoreCase = true)) {
+                temporary.delete()
                 throw IllegalStateException(
                     "اعتبارسنجی SHA-256 مدل ناموفق بود؛ فایل دانلودشده قابل استفاده نیست."
                 )
@@ -116,9 +165,12 @@ object LocalModelStore {
             if (!temporary.renameTo(destination)) {
                 throw IllegalStateException("ثبت نهایی فایل مدل ناموفق بود.")
             }
+            withContext(Dispatchers.Main.immediate) {
+                onProgress(MODEL_SIZE_BYTES, MODEL_SIZE_BYTES)
+            }
             destination
         } catch (error: Exception) {
-            temporary.delete()
+            // Keep a valid partial file so the next attempt can resume it.
             throw error
         } finally {
             connection.disconnect()
