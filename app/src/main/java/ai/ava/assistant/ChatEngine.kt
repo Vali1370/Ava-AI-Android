@@ -104,6 +104,12 @@ object LocalChatEngine : ChatEngine {
             }
         }
 
+    fun restoreConversation(conversationId: String, exchanges: List<Pair<String, String>>) {
+        synchronized(nativeLock) {
+            conversations[conversationId] = exchanges.takeLast(6).toMutableList()
+        }
+    }
+
     fun release() {
         synchronized(nativeLock) {
             runCatching { LocalLlamaNative.nativeRelease() }
