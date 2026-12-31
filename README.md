@@ -13,6 +13,10 @@ Ava AI is an Android-first Persian conversational assistant foundation.
 - Backend base URL is configurable through the Gradle property AVA_API_BASE_URL.
 - The app includes a live /health connectivity check.
 - GitHub Actions builds the Android debug APK and now requires the AVA_API_BASE_URL repository variable to be an HTTPS URL.
+- Local chat uses a bundled JNI bridge to llama.cpp and a downloadable Qwen3 1.7B GGUF model; local mode does not fall back to the network.
+- Local conversation history is stored in app-private SQLite and restored when returning to local mode.
+- Persian push-to-talk ASR is integrated with sherpa-onnx and the Apache-2.0 Shenava Rizeh v1.0 model. The model and tokens are downloaded once into app-private storage and validated before use; speech recognition then runs on-device. The current UI captures up to six seconds per press (not continuous streaming).
+- Before ASR inference, the app releases the native LLM to reduce peak RAM use; the text conversation history remains available and the LLM can reload on the next local chat message.
 
 **Not live yet:** Anam avatar streaming, microphone/video calls, document ingestion, web search and action tools. The text-chat backend is implemented, but it only works after backend deployment and provider configuration.
 
@@ -84,7 +88,7 @@ The official Anam flow requires the backend to exchange its server-only ANAM_API
 2. Configure the AI provider key on the backend only.
 3. Build the Android app with the real HTTPS API base URL and verify chat on a physical device.
 4. Add Anam avatar session endpoint and WebView/WebRTC client.
-5. Add Persian live speech and video conversations.
+5. Add offline Persian text-to-speech and improve speech input with voice-activity detection and streaming.
 6. Complete user-controlled memory management and per-user isolation.
 7. Add PDF/file extraction and retrieval.
 8. Add web search with source links.
