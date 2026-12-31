@@ -268,11 +268,13 @@ private fun ChatPanel(mode: ChatMode) {
     var draft by remember { mutableStateOf("") }
     var conversationId by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
+    var historyReady by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("پیام خود را بنویس و برای آوا بفرست.") }
     val scope = rememberCoroutineScope()
     val appContext = LocalContext.current.applicationContext
 
     LaunchedEffect(mode) {
+        historyReady = false
         if (mode == ChatMode.LOCAL) {
             val restored = withContext(Dispatchers.IO) {
                 val store = LocalConversationStore.get(appContext)
@@ -298,10 +300,12 @@ private fun ChatPanel(mode: ChatMode) {
             } else {
                 "آخرین گفت‌وگوی آفلاین بازیابی شد."
             }
+            historyReady = true
         } else {
             messages.clear()
             conversationId = null
             status = "گفت‌وگوی آنلاین آماده است."
+            historyReady = true
         }
     }
 
@@ -386,7 +390,7 @@ private fun ChatPanel(mode: ChatMode) {
                         }
                     }
                 },
-                enabled = draft.isNotBlank() && !sending,
+                enabled = draft.isNotBlank() && !sending && historyReady,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             ) {
                 Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(18.dp))
