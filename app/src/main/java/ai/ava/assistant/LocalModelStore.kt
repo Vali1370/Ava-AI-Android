@@ -85,7 +85,6 @@ object LocalModelStore {
         try {
             val responseCode = connection.responseCode
             val append: Boolean
-            val totalBytes: Long
             when (responseCode) {
                 HttpURLConnection.HTTP_PARTIAL -> {
                     val contentRange = connection.getHeaderField("Content-Range")
@@ -93,7 +92,7 @@ object LocalModelStore {
                     val match = Regex("bytes (\\d+)-(\\d+)/(\\d+)").matchEntire(contentRange)
                         ?: throw IllegalStateException("پاسخ ادامه دانلود از سرور معتبر نیست.")
                     val rangeStart = match.groupValues[1].toLong()
-                    totalBytes = match.groupValues[3].toLong()
+                    val totalBytes = match.groupValues[3].toLong()
                     if (rangeStart != existingBytes || totalBytes != MODEL_SIZE_BYTES) {
                         throw IllegalStateException("محدوده فایل برای ادامه دانلود با مدل موردنظر مطابقت ندارد.")
                     }
@@ -102,7 +101,6 @@ object LocalModelStore {
                 HttpURLConnection.HTTP_OK -> {
                     // Server ignored Range; restart cleanly instead of corrupting the file.
                     append = false
-                    totalBytes = connection.contentLengthLong
                     if (temporary.exists() && !temporary.delete()) {
                         throw IllegalStateException("شروع دوباره دانلود مدل ناموفق بود.")
                     }
