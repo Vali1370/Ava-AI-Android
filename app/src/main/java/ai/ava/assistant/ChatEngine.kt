@@ -32,7 +32,7 @@ class LocalInferenceException(message: String, cause: Throwable? = null) :
 
 /**
  * First native inference adapter. Keeps a short, in-memory context per conversation.
- * Durable Room-backed history is a separate follow-up task.
+ * The UI restores the latest exchange history from the private SQLite conversation store.
  */
 object LocalChatEngine : ChatEngine {
     @Volatile
