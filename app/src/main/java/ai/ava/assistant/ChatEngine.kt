@@ -31,8 +31,8 @@ class LocalInferenceException(message: String, cause: Throwable? = null) :
     IllegalStateException(message, cause)
 
 /**
- * First native inference adapter. Each request is self-contained for now;
- * persistent multi-turn local conversation context will be added with local history.
+ * First native inference adapter. Keeps a short, in-memory context per conversation.
+ * Durable Room-backed history is a separate follow-up task.
  */
 object LocalChatEngine : ChatEngine {
     @Volatile
