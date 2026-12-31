@@ -35,7 +35,7 @@ Java_ai_ava_assistant_LocalLlamaNative_nativeLoad(JNIEnv *env, jclass, jstring j
     llama_context_params context_params = llama_context_default_params();
     // Conservative context for phones with 6 GB RAM.
     context_params.n_ctx = 2048;
-    context_params.n_batch = 256;
+    context_params.n_batch = 2048;
     context_params.n_ubatch = 128;
     context_params.n_threads = 4;
     context_params.n_threads_batch = 4;
@@ -60,21 +60,34 @@ Java_ai_ava_assistant_LocalLlamaNative_nativeGenerate(JNIEnv *env, jclass, jstri
     env->ReleaseStringUTFChars(jprompt, raw);
 
     const llama_vocab *vocab = llama_model_get_vocab(g_model);
-    std::vector<llama_token> tokens(prompt.size() + 128);
+    std::vector<llama_token> tokens(2048);
     int32_t token_count = llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(),
-                                         tokens.data(), (int32_t)tokens.size(), true, false);
+                                         tokens.data(), (int32_t)tokens.size(), false, true);
     if (token_count < 0) {
-        tokens.resize((size_t)(-token_count));
-        token_count = llama_tokenize(vocab, prompt.c_str(), (int32_t)prompt.size(),
-                                     tokens.data(), (int32_t)tokens.size(), true, false);
+        return env->NewStringUTF("متن گفتگو از ظرفیت ۲۰۴۸ توکن بیشتر است.");
     }
-    if (token_count <= 0) return env->NewStringUTF("متن ورودی قابل پردازش نیست.");
-    tokens.resize((size_t)token_count);
+    if (token_count <= 0 || token_count >= 2048) {
+        return env->NewStringUTF("متن ورودی خالی یا بیش از ظرفیت مدل است.");
+    }
 
     llama_memory_clear(llama_get_memory(g_context), true);
     llama_sampler_reset(g_sampler);
-    llama_batch batch = llama_batch_get_one(tokens.data(), (int32_t)tokens.size());
+    llama_batch batch = llama_batch_init(2048, 0, 1);
+    if (!batch.token || !batch.pos || !batch.n_seq_id || !batch.seq_id || !batch.logits) {
+        llama_batch_free(batch);
+        return env->NewStringUTF("اختصاص حافظه برای پردازش مدل ناموفق بود.");
+    }
+
+    batch.n_tokens = token_count;
+    for (int i = 0; i < token_count; ++i) {
+        batch.token[i] = tokens[(size_t)i];
+        batch.pos[i] = i;
+        batch.n_seq_id[i] = 1;
+        batch.seq_id[i][0] = 0;
+        batch.logits[i] = (i == token_count - 1) ? 1 : 0;
+    }
     if (llama_decode(g_context, batch) != 0) {
+        llama_batch_free(batch);
         return env->NewStringUTF("پردازش ورودی توسط موتور محلی ناموفق بود.");
     }
 
@@ -82,16 +95,23 @@ Java_ai_ava_assistant_LocalLlamaNative_nativeGenerate(JNIEnv *env, jclass, jstri
     const llama_token eos = llama_vocab_eos(vocab);
     const llama_token eot = llama_vocab_eot(vocab);
     const int limit = std::clamp((int)max_tokens, 16, 512);
-    for (int i = 0; i < limit; ++i) {
+    for (int i = 0; i < limit && token_count + i < 2048; ++i) {
         llama_token next = llama_sampler_sample(g_sampler, g_context, -1);
         if (next == eos || next == eot) break;
         llama_sampler_accept(g_sampler, next);
         char piece[256];
         int n = llama_token_to_piece(vocab, next, piece, sizeof(piece), 0, true);
         if (n > 0) output.append(piece, (size_t)n);
-        batch = llama_batch_get_one(&next, 1);
+
+        batch.n_tokens = 1;
+        batch.token[0] = next;
+        batch.pos[0] = token_count + i;
+        batch.n_seq_id[0] = 1;
+        batch.seq_id[0][0] = 0;
+        batch.logits[0] = 1;
         if (llama_decode(g_context, batch) != 0) break;
     }
+    llama_batch_free(batch);
     return env->NewStringUTF(output.c_str());
 }
 
