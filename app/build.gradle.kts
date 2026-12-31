@@ -82,5 +82,6 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
+    implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
