@@ -302,6 +302,10 @@ private fun ChatPanel(mode: ChatMode) {
             }
             historyReady = true
         } else {
+            // Release the native LLM when switching online to return its RAM to Android.
+            withContext(Dispatchers.IO) {
+                LocalChatEngine.release()
+            }
             messages.clear()
             conversationId = null
             status = "گفت‌وگوی آنلاین آماده است."
