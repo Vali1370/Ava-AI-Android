@@ -16,8 +16,8 @@ object TinyAvaFemaleModelStore {
     private const val TTS_SHA = "ee49d4f51882cd7acbcd28ce7ace570e47897018d03db410b6b883bcc818bed2"
     private val assets = listOf(
         Triple("tiny-ava-v2.onnx", "https://huggingface.co/mehdi-hf/tiny-ava/resolve/$TINY_REV/onnx/tiny-ava-v2.onnx", 36_034_045L),
-        Triple("g2p_encoder.onnx", "https://raw.githubusercontent.com/mallah yari/tiny-ava/$G2P_REV/android-app/app/src/main/assets/models/g2p_encoder.onnx".replace("mallah yari","mallahyari"), 3_459_754L),
-        Triple("g2p_decoder.onnx", "https://raw.githubusercontent.com/mallah yari/tiny-ava/$G2P_REV/android-app/app/src/main/assets/models/g2p_decoder.onnx".replace("mallah yari","mallahyari"), 5_305_604L)
+        Triple("g2p_encoder.onnx", "https://raw.githubusercontent.com/mallahyari/tiny-ava/$G2P_REV/android-app/app/src/main/assets/models/g2p_encoder.onnx".replace("mallah yari","mallahyari"), 3_459_754L),
+        Triple("g2p_decoder.onnx", "https://raw.githubusercontent.com/mallahyari/tiny-ava/$G2P_REV/android-app/app/src/main/assets/models/g2p_decoder.onnx".replace("mallah yari","mallahyari"), 5_305_604L)
     )
     fun directory(context: Context) = File(context.filesDir, "models/tiny-ava-female-v2")
     fun file(context: Context, name: String) = File(directory(context), name)
