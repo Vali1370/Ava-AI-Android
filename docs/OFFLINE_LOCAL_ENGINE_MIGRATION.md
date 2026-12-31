@@ -57,6 +57,7 @@ Do not copy third-party model weights or source into this repository until the e
 - `LocalModelManagerPanel` is shown in Local mode with download progress and a free-space preflight check.
 - The app now has a pinned upstream llama.cpp source revision, an Android CMake configuration, a JNI bridge, and a Kotlin adapter. The adapter formats Qwen3 chat prompts and retains up to six recent exchanges in process memory.
 - The initial native configuration targets `arm64-v8a`, uses a 2048-token context and a conservative four-thread setting. These are starting values, not measured optimal settings.
+- The first native CI attempt compiled the C++ library successfully, then exposed a Kotlin coroutine compile error because a suspend checksum operation ran inside a synchronized block. The checksum validation was moved outside that critical section; a fresh CI run is required to confirm the fix.
 - CI builds were triggered for the native integration commits. The run for commit `9e1a5af6fc1141330d372afc087eaed81b748f46` is being checked; a successful earlier UI-only APK is not evidence that the native engine works.
 - Durable Room history, Persian ASR, Persian TTS, cancellation/resume, airplane-mode tests, and physical-device benchmarking remain outstanding.
 
