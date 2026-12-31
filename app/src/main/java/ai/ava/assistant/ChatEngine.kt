@@ -49,12 +49,15 @@ object LocalChatEngine : ChatEngine {
                 throw LocalModelNotInstalledException()
             }
 
+            val modelNeedsLoading = loadedModelPath != modelFile.absolutePath
+            val modelIsValid = !modelNeedsLoading || LocalModelStore.isInstalledAndValid(context)
+            if (!modelIsValid) {
+                throw LocalInferenceException("فایل مدل ناقص یا نامعتبر است؛ دوباره آن را دریافت کن.")
+            }
+
             synchronized(nativeLock) {
                 try {
                     if (loadedModelPath != modelFile.absolutePath) {
-                        if (!LocalModelStore.isInstalledAndValid(context)) {
-                            throw LocalInferenceException("فایل مدل ناقص یا نامعتبر است؛ دوباره آن را دریافت کن.")
-                        }
                         if (!LocalLlamaNative.nativeLoad(modelFile.absolutePath)) {
                             throw LocalInferenceException("بارگذاری مدل روی گوشی ناموفق بود؛ حافظه یا سازگاری مدل را بررسی کن.")
                         }
