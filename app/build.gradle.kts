@@ -54,6 +54,13 @@ android {
         }
     }
     ndkVersion = "27.2.12479018"
+    // sherpa-onnx and ONNX Runtime both bundle this shared native runtime.
+    // Keep one copy in the APK; the Java API remains provided by onnxruntime-android.
+    packaging {
+        jniLibs {
+            pickFirsts += "**/libonnxruntime.so"
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
