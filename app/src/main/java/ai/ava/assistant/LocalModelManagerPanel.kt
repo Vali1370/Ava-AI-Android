@@ -34,7 +34,7 @@ fun LocalModelManagerPanel() {
         installed = runCatching {
             LocalModelStore.isInstalledAndValid(context)
         }.getOrDefault(false)
-        if (installed) status = "مدل دانلود و اعتبارسنجی شده است؛ موتور تولید پاسخ هنوز در حال اتصال است."
+        if (installed) status = "مدل دانلود و اعتبارسنجی شده است؛ آماده بارگذاری در موتور محلی است."
     }
 
     Card(
@@ -79,7 +79,7 @@ fun LocalModelManagerPanel() {
                                     if (contentLength > 0L) total = contentLength
                                 }
                                 installed = true
-                                status = "مدل با موفقیت دریافت و SHA-256 آن تأیید شد. موتور استنتاج هنوز متصل نشده است."
+                                status = "مدل دریافت شد و SHA-256 آن تأیید شد. برای شروع چت، پیام خودت را ارسال کن."
                             } catch (error: Exception) {
                                 status = error.localizedMessage ?: "دریافت مدل ناموفق بود."
                             } finally {
