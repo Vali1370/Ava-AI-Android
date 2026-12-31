@@ -54,8 +54,8 @@ android {
         }
     }
     ndkVersion = "27.2.12479018"
-    // sherpa-onnx and ONNX Runtime both bundle this shared native runtime.
-    // Keep one copy in the APK; the Java API remains provided by onnxruntime-android.
+    // sherpa-onnx v2.0.4 bundles ONNX Runtime 1.17.1.
+    // Keep the Java API bridge on the exact same version to avoid JNI symbol mismatches.
     packaging {
         jniLibs {
             pickFirsts += "**/libonnxruntime.so"
@@ -90,6 +90,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
     implementation("com.github.csukuangfj.piper-phonemize:piper-phonemize:v1.6.1")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.17.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
