@@ -37,7 +37,7 @@ object LocalModelStore {
 
     /**
      * Downloads to a temporary file, verifies SHA-256, then atomically renames it.
-     * The callback receives (downloadedBytes, totalBytes); totalBytes may be -1.
+     * The callback receives (downloadedBytes, totalBytes) on the main thread; totalBytes may be -1.
      */
     suspend fun download(
         context: Context,
@@ -88,7 +88,10 @@ object LocalModelStore {
                         output.write(buffer, 0, count)
                         digest.update(buffer, 0, count)
                         downloadedBytes += count
-                        onProgress(downloadedBytes, totalBytes)
+                        // UI callbacks may update Compose state; always invoke them on Main.
+                        withContext(Dispatchers.Main.immediate) {
+                            onProgress(downloadedBytes, totalBytes)
+                        }
                     }
                     output.flush()
                 }
