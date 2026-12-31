@@ -26,7 +26,7 @@ Target device for the first performance pass: Poco F4, Snapdragon 870, 6 GB RAM,
 
 - [x] Add a persisted Local / Online mode setting. Local mode skips Firebase session checks, online memory, server health, and Anam UI; it never calls the remote chat API.
 - [x] Introduce a chat-engine interface and a local-engine placeholder with honest unavailable status. The local engine deliberately reports that its model is not installed; it does not fall back to the online engine.
-- [ ] Add durable local conversation persistence (the current native adapter keeps a short in-memory context only).
+- [x] Add private SQLite persistence for offline conversations and restore the latest conversation context after app restart.
 - [x] Add a pinned llama.cpp CMake/NDK build and JNI bridge for model loading and text generation.
 - [x] Confirm the native Android build in CI; physical-phone text inference smoke test is still pending.
 - [ ] Integrate Persian ASR and test noisy/quiet speech.
@@ -61,6 +61,7 @@ Do not copy third-party model weights or source into this repository until the e
 - The first native CI attempt compiled the C++ library successfully, then exposed a Kotlin coroutine compile error because a suspend checksum operation ran inside a synchronized block. The checksum validation was moved outside that critical section.
 - CI run `52930669465` completed successfully for commit `823075f457a0100fbdc5f92ac2e3b18a195551e2`, and produced debug artifact `ava-ai-debug-apk` (artifact ID `18315582913`). This confirms Android compilation and packaging of the JNI integration, but does not prove on-device inference works.
 - Subsequent download-progress and resume improvements are committed on the same development branch and still require a fresh CI run.
-- Durable Room history, Persian ASR, Persian TTS, cancellation/resume, airplane-mode tests, and physical-device benchmarking remain outstanding.
+- Private SQLite conversation history is now implemented for Local mode; it stores successful user/assistant exchanges and restores the latest conversation context after app restart.
+- Persian ASR, Persian TTS, download cancellation, airplane-mode tests, CI for the newest persistence/download commits, and physical-device benchmarking remain outstanding.
 
 The JNI bridge is an initial integration, not yet a verified release. Do not advertise offline chat as production-ready until CI passes for the latest code and the model loads and generates Persian text on the target device.
